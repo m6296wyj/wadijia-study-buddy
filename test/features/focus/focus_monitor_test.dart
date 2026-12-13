@@ -117,4 +117,79 @@ void main() {
       expect(nudges, isEmpty);
     });
   });
+
+  group('camera', () {
+    void feed(
+      FakeAsync async,
+      FocusMonitor m,
+      Duration total, {
+      bool looking = true,
+      bool closed = false,
+    }) {
+      const frame = Duration(milliseconds: 333);
+      for (var t = Duration.zero; t < total; t += frame) {
+        m.recordFace(lookingAtScreen: looking, eyesClosed: closed);
+        async.elapse(frame);
+      }
+      m.recordFace(lookingAtScreen: looking, eyesClosed: closed);
+    }
+
+    test('looking away 10 seconds without touching nudges', () {
+      fakeAsync((async) {
+        final m = build(async)..startTask();
+        feed(async, m, const Duration(seconds: 9), looking: false);
+        expect(nudges, isEmpty);
+        feed(async, m, const Duration(seconds: 2), looking: false);
+        expect(nudges, [FocusNudge.lookingAway]);
+      });
+    });
+
+    test('touching the screen while looking away counts as engaged', () {
+      fakeAsync((async) {
+        final m = build(async)..startTask();
+        feed(async, m, const Duration(seconds: 8), looking: false);
+        m.recordInteraction();
+        feed(async, m, const Duration(seconds: 8), looking: false);
+        expect(nudges, isEmpty);
+      });
+    });
+
+    test('looking back at the screen resets the count', () {
+      fakeAsync((async) {
+        final m = build(async)..startTask();
+        feed(async, m, const Duration(seconds: 8), looking: false);
+        feed(async, m, const Duration(seconds: 1));
+        feed(async, m, const Duration(seconds: 8), looking: false);
+        expect(nudges, isEmpty);
+      });
+    });
+
+    test('"still thinking" also gives more time to look away', () {
+      fakeAsync((async) {
+        final m = build(async)
+          ..startTask()
+          ..stillThinking();
+        feed(async, m, const Duration(seconds: 15), looking: false);
+        expect(nudges, isEmpty);
+      });
+    });
+
+    test('eyes closed 5 seconds suggests a rest', () {
+      fakeAsync((async) {
+        final m = build(async)..startTask();
+        feed(async, m, const Duration(seconds: 6), closed: true);
+        expect(nudges, [FocusNudge.sleepy]);
+      });
+    });
+
+    test('camera readings are ignored while paused', () {
+      fakeAsync((async) {
+        final m = build(async)
+          ..startTask()
+          ..pause();
+        feed(async, m, const Duration(seconds: 30), looking: false);
+        expect(nudges, isEmpty);
+      });
+    });
+  });
 }

@@ -2,16 +2,43 @@ import 'package:flutter/material.dart';
 
 import '../../services/ai/ai_service.dart';
 import '../chat/chat_page.dart';
+import '../parent/camera_consent.dart';
+import '../parent/parent_settings.dart';
 import '../quiz/quiz_page.dart';
 
-class HomePage extends StatelessWidget {
+class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
   @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  final _ai = AiService.create();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (await ParentSettings.cameraEnabled() == null && mounted) {
+        await showCameraConsent(context);
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final ai = AiService.create();
     return Scaffold(
-      appBar: AppBar(title: const Text('小小AI學堂')),
+      appBar: AppBar(
+        title: const Text('小小AI學堂'),
+        actions: [
+          IconButton(
+            tooltip: '家長設定',
+            icon: const Icon(Icons.settings),
+            onPressed: () => showParentSettings(context),
+          ),
+        ],
+      ),
       body: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
@@ -24,7 +51,7 @@ class HomePage extends StatelessWidget {
               label: const Text('問問AI老師'),
               onPressed: () => Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => ChatPage(ai: ai)),
+                MaterialPageRoute(builder: (_) => ChatPage(ai: _ai)),
               ),
             ),
             const SizedBox(height: 20),
@@ -33,7 +60,7 @@ class HomePage extends StatelessWidget {
               label: const Text('趣味小測驗'),
               onPressed: () => Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => QuizPage(ai: ai)),
+                MaterialPageRoute(builder: (_) => QuizPage(ai: _ai)),
               ),
             ),
           ],

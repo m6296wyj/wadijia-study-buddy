@@ -13,11 +13,18 @@ enum FocusNudge {
 
   /// 連續答錯（可能卡關）。
   struggling,
+
+  /// 鏡頭：一段時間沒看螢幕（臉不在或頭轉開），也沒碰螢幕。
+  lookingAway,
+
+  /// 鏡頭：眼睛閉上一段時間（可能累了）。
+  sleepy,
 }
 
 /// 判斷孩子是不是需要幫忙。
 ///
-/// 隱私原則：不用鏡頭、不需要任何權限、不存檔、不上傳。
+/// 隱私原則：不存檔、不上傳。鏡頭畫面只在手機上即時分析，
+/// 這裡只收到「有沒有在看螢幕、眼睛是否閉著」兩個結果，不收影像。
 /// 所有數字只存在這個物件的記憶體裡，頁面關掉就消失。
 ///
 /// 門檻值是起始估計，沒有兒童研究可依據，需實際試用後調整。
@@ -30,6 +37,8 @@ class FocusMonitor {
     this.rushThreshold = const Duration(milliseconds: 1500),
     this.streakToNudge = 3,
     this.cooldown = const Duration(minutes: 2),
+    this.lookAwayLimit = const Duration(seconds: 10),
+    this.eyesClosedLimit = const Duration(seconds: 5),
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
@@ -53,7 +62,16 @@ class FocusMonitor {
   /// 兩次提醒之間至少間隔多久。
   final Duration cooldown;
 
+  /// 沒看螢幕、也沒碰螢幕多久才提醒。孩子思考時移開視線是正常的，所以不能太短。
+  final Duration lookAwayLimit;
+
+  /// 眼睛閉上多久才問要不要休息。
+  final Duration eyesClosedLimit;
+
   final DateTime Function() _now;
+  DateTime? _lastInteraction;
+  DateTime? _notLookingSince;
+  DateTime? _eyesClosedSince;
 
   Timer? _idleTimer;
   DateTime? _taskStart;
@@ -80,11 +98,45 @@ class FocusMonitor {
   void startTask() {
     _taskStart = _now();
     _thinkMultiplier = 1;
+    _clearFace();
     _restartIdleTimer();
   }
 
   /// 孩子碰了螢幕或打了字。
-  void recordInteraction() => _restartIdleTimer();
+  void recordInteraction() {
+    _lastInteraction = _now();
+    _restartIdleTimer();
+  }
+
+  /// 鏡頭的即時判斷結果（每秒數次）。
+  void recordFace({required bool lookingAtScreen, required bool eyesClosed}) {
+    if (_paused || _awaySince != null || _taskStart == null) return;
+    final now = _now();
+    _notLookingSince = lookingAtScreen ? null : (_notLookingSince ?? now);
+    _eyesClosedSince = eyesClosed ? (_eyesClosedSince ?? now) : null;
+
+    final since = _notLookingSince;
+    if (since != null) {
+      // 有碰螢幕就代表還在操作，從最後一次碰螢幕開始算。
+      final touch = _lastInteraction;
+      final from = (touch != null && touch.isAfter(since)) ? touch : since;
+      if (now.difference(from) >= lookAwayLimit * _thinkMultiplier) {
+        _clearFace();
+        _nudge(FocusNudge.lookingAway);
+        return;
+      }
+    }
+    final closed = _eyesClosedSince;
+    if (closed != null && now.difference(closed) >= eyesClosedLimit) {
+      _clearFace();
+      _nudge(FocusNudge.sleepy);
+    }
+  }
+
+  void _clearFace() {
+    _notLookingSince = null;
+    _eyesClosedSince = null;
+  }
 
   /// 孩子作答了。
   void recordAnswer({required bool correct}) {
@@ -117,6 +169,7 @@ class FocusMonitor {
   /// 暫停偵測（顯示提醒、休息、聽故事、等 AI 回答時）。
   void pause() {
     _paused = true;
+    _clearFace();
     _idleTimer?.cancel();
   }
 
@@ -128,6 +181,7 @@ class FocusMonitor {
   /// App 切到背景。
   void appPaused() {
     _awaySince ??= _now();
+    _clearFace();
     _idleTimer?.cancel();
   }
 

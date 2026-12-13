@@ -8,6 +8,8 @@ String nudgeMessage(FocusNudge nudge) => switch (nudge) {
   FocusNudge.cameBack => '歡迎回來！要從剛剛那裡繼續嗎？',
   FocusNudge.rushing => '慢慢來～要不要看個小提示？',
   FocusNudge.struggling => '這題有點難，要給你一個小提示嗎？',
+  FocusNudge.lookingAway => '我們回來看題目吧！需要幫忙嗎？',
+  FocusNudge.sleepy => '有點累了嗎？要不要休息一下？',
 };
 
 class HelpOption<T> {

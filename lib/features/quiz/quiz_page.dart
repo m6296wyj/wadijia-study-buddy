@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../services/ai/ai_service.dart';
+import '../focus/camera/camera_focus_sensor.dart';
 import '../focus/focus_monitor.dart';
 import '../focus/focus_watcher.dart';
 import '../focus/help_sheet.dart';
+import '../parent/parent_settings.dart';
 
 enum _Help { hint, think, rest, carryOn }
 
@@ -21,6 +23,7 @@ class _QuizPageState extends State<QuizPage> {
   List<QuizQuestion>? _questions;
   int _index = 0;
   int _score = 0;
+  bool _cameraOn = false;
 
   /// 被提示刪掉的錯誤選項。
   final Set<int> _hidden = {};
@@ -28,6 +31,9 @@ class _QuizPageState extends State<QuizPage> {
   @override
   void initState() {
     super.initState();
+    ParentSettings.cameraEnabled().then((on) {
+      if (mounted) setState(() => _cameraOn = on ?? false);
+    });
     widget.ai.generateQuiz('綜合').then((questions) {
       if (!mounted) return;
       setState(() => _questions = questions);
@@ -82,7 +88,7 @@ class _QuizPageState extends State<QuizPage> {
   Future<void> _onNudge(FocusNudge nudge) async {
     _monitor.pause();
     final options = switch (nudge) {
-      FocusNudge.idle => const [
+      FocusNudge.idle || FocusNudge.lookingAway => const [
         HelpOption(Icons.lightbulb, '給我提示', _Help.hint),
         HelpOption(Icons.psychology, '我還在想', _Help.think),
         HelpOption(Icons.local_cafe, '休息一下', _Help.rest),
@@ -90,6 +96,10 @@ class _QuizPageState extends State<QuizPage> {
       FocusNudge.cameBack => const [
         HelpOption(Icons.play_arrow, '繼續', _Help.carryOn),
         HelpOption(Icons.local_cafe, '休息一下', _Help.rest),
+      ],
+      FocusNudge.sleepy => const [
+        HelpOption(Icons.local_cafe, '休息一下', _Help.rest),
+        HelpOption(Icons.play_arrow, '我還可以', _Help.carryOn),
       ],
       FocusNudge.rushing || FocusNudge.struggling => const [
         HelpOption(Icons.lightbulb, '給我提示', _Help.hint),
@@ -125,7 +135,10 @@ class _QuizPageState extends State<QuizPage> {
     final text = Theme.of(context).textTheme;
     final questions = _questions;
     return Scaffold(
-      appBar: AppBar(title: const Text('趣味小測驗')),
+      appBar: AppBar(
+        title: const Text('趣味小測驗'),
+        actions: [if (_cameraOn) CameraFocusSensor(monitor: _monitor)],
+      ),
       body: FocusWatcher(
         monitor: _monitor,
         child: Builder(

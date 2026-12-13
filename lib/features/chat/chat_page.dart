@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../services/ai/ai_service.dart';
+import '../focus/camera/camera_focus_sensor.dart';
 import '../focus/focus_monitor.dart';
 import '../focus/focus_watcher.dart';
 import '../focus/help_sheet.dart';
+import '../parent/parent_settings.dart';
 
 enum _Help { idea, think, carryOn }
 
@@ -23,6 +25,7 @@ class _ChatPageState extends State<ChatPage> {
   final _messages = <(bool fromKid, String text)>[];
   bool _loading = false;
   int _ideaIndex = 0;
+  bool _cameraOn = false;
   late final FocusMonitor _monitor = FocusMonitor(
     onNudge: _onNudge,
     minIdle: const Duration(seconds: 45),
@@ -32,11 +35,16 @@ class _ChatPageState extends State<ChatPage> {
   void initState() {
     super.initState();
     _monitor.startTask();
+    ParentSettings.cameraEnabled().then((on) {
+      if (mounted) setState(() => _cameraOn = on ?? false);
+    });
   }
 
   Future<void> _onNudge(FocusNudge nudge) async {
     _monitor.pause();
-    final options = nudge == FocusNudge.idle
+    final askForIdea =
+        nudge == FocusNudge.idle || nudge == FocusNudge.lookingAway;
+    final options = askForIdea
         ? const [
             HelpOption(Icons.tips_and_updates, '給我一個點子', _Help.idea),
             HelpOption(Icons.psychology, '我還在想', _Help.think),
@@ -94,7 +102,10 @@ class _ChatPageState extends State<ChatPage> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('問問AI老師')),
+      appBar: AppBar(
+        title: const Text('問問AI老師'),
+        actions: [if (_cameraOn) CameraFocusSensor(monitor: _monitor)],
+      ),
       body: FocusWatcher(
         monitor: _monitor,
         child: Column(
