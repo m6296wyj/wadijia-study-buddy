@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../services/ai/ai_service.dart';
-import '../focus/camera/camera_focus_sensor.dart';
+import '../focus/camera/camera_face_sensor.dart';
+import '../focus/camera/face_reading.dart';
 import '../focus/focus_monitor.dart';
 import '../focus/focus_watcher.dart';
 import '../focus/help_sheet.dart';
@@ -130,6 +131,14 @@ class _QuizPageState extends State<QuizPage> {
     }
   }
 
+  void _onFace(FaceSample sample) {
+    final reading = classifySample(sample);
+    _monitor.recordFace(
+      lookingAtScreen: reading.lookingAtScreen,
+      eyesClosed: reading.eyesClosed,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
@@ -137,7 +146,7 @@ class _QuizPageState extends State<QuizPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('趣味小測驗'),
-        actions: [if (_cameraOn) CameraFocusSensor(monitor: _monitor)],
+        actions: [if (_cameraOn) CameraFaceSensor(onSample: _onFace)],
       ),
       body: FocusWatcher(
         monitor: _monitor,

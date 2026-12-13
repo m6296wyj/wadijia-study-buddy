@@ -5,6 +5,7 @@ import '../chat/chat_page.dart';
 import '../parent/camera_consent.dart';
 import '../parent/parent_settings.dart';
 import '../quiz/quiz_page.dart';
+import '../study/study_setup_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -46,6 +47,15 @@ class _HomePageState extends State<HomePage> {
           children: [
             Text('今天想學什麼？', style: Theme.of(context).textTheme.headlineMedium),
             const SizedBox(height: 32),
+            FilledButton.icon(
+              icon: const Icon(Icons.menu_book, size: 32),
+              label: const Text('讀書小幫手'),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const StudySetupPage()),
+              ),
+            ),
+            const SizedBox(height: 20),
             FilledButton.icon(
               icon: const Icon(Icons.chat_bubble, size: 32),
               label: const Text('問問AI老師'),

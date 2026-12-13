@@ -1,3 +1,35 @@
+/// 一張畫面的臉部偵測原始數值（只有數字，沒有影像）。
+class FaceSample {
+  const FaceSample({
+    required this.facePresent,
+    this.yaw,
+    this.pitch,
+    this.leftEyeOpen,
+    this.rightEyeOpen,
+  });
+
+  const FaceSample.none() : this(facePresent: false);
+
+  final bool facePresent;
+
+  /// 頭左右轉的角度（度）。
+  final double? yaw;
+
+  /// 頭上下的角度（度）。
+  final double? pitch;
+
+  /// 眼睛睜開的機率 0～1。
+  final double? leftEyeOpen;
+  final double? rightEyeOpen;
+
+  bool get eyesClosed =>
+      facePresent &&
+      leftEyeOpen != null &&
+      rightEyeOpen != null &&
+      leftEyeOpen! < 0.2 &&
+      rightEyeOpen! < 0.2;
+}
+
 /// 一張畫面的判斷結果。
 class FaceReading {
   const FaceReading({required this.lookingAtScreen, required this.eyesClosed});
@@ -33,3 +65,11 @@ FaceReading classifyFace({
       rightEyeOpen < closedBelow;
   return FaceReading(lookingAtScreen: !turned, eyesClosed: eyesClosed);
 }
+
+FaceReading classifySample(FaceSample s) => classifyFace(
+  facePresent: s.facePresent,
+  yaw: s.yaw,
+  pitch: s.pitch,
+  leftEyeOpen: s.leftEyeOpen,
+  rightEyeOpen: s.rightEyeOpen,
+);

@@ -1,0 +1,187 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
+
+import '../../services/voice/voice_coach.dart';
+import '../focus/camera/camera_face_sensor.dart';
+import 'study_watcher.dart';
+
+/// 讀書中：鏡頭看著孩子，分心太久用語音提醒。
+class StudySessionPage extends StatefulWidget {
+  const StudySessionPage({super.key, required this.duration});
+
+  final Duration duration;
+
+  @override
+  State<StudySessionPage> createState() => _StudySessionPageState();
+}
+
+class _StudySessionPageState extends State<StudySessionPage> {
+  final _coach = VoiceCoach();
+  late final _watcher = StudyWatcher(onAlert: _onAlert);
+  Timer? _ticker;
+  late Duration _left = widget.duration;
+  bool _onBreak = false;
+  bool _finished = false;
+  bool _cameraOk = true;
+  String _owl = '加油！小幫手陪著你';
+
+  @override
+  void initState() {
+    super.initState();
+    WakelockPlus.enable(); // 讀書時螢幕不要自動關掉
+    _coach.init().then((_) => _coach.say('start'));
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    WakelockPlus.disable();
+    _coach.dispose();
+    super.dispose();
+  }
+
+  void _tick() {
+    if (_onBreak || _finished) return;
+    setState(() => _left -= const Duration(seconds: 1));
+    if (_left <= Duration.zero) _finish();
+  }
+
+  void _finish() {
+    _watcher.pause();
+    setState(() {
+      _finished = true;
+      _left = Duration.zero;
+    });
+    _coach.say('finish');
+  }
+
+  void _onAlert(StudyAlert alert) {
+    final (id, message) = switch (alert) {
+      StudyAlert.leftSeat => ('left_seat', '你去哪裡了呢？快回來吧！'),
+      StudyAlert.lookingAround => ('looking_around', '我們回來專心寫作業吧！'),
+      StudyAlert.sleepy => ('sleepy', '有點累了嗎？伸個懶腰再加油！'),
+      StudyAlert.stillAway => ('still_away', '小幫手還在等你喔！'),
+      StudyAlert.welcomeBack => ('welcome_back', '太棒了，繼續加油！'),
+    };
+    _coach.say(id);
+    if (mounted) setState(() => _owl = message);
+  }
+
+  void _toggleBreak() {
+    setState(() => _onBreak = !_onBreak);
+    if (_onBreak) {
+      _watcher.pause();
+      _owl = '休息一下，準備好再按「繼續」';
+    } else {
+      _watcher.resume();
+      _owl = '加油！小幫手陪著你';
+    }
+  }
+
+  String _format(Duration d) =>
+      '${d.inMinutes.toString().padLeft(2, '0')}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    if (_finished) {
+      final focused = _watcher.focusedTime.inMinutes;
+      final total = _watcher.totalTime.inMinutes;
+      return Scaffold(
+        appBar: AppBar(title: const Text('讀書小幫手')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('🎉', style: TextStyle(fontSize: 80)),
+                Text('完成了！', style: text.headlineMedium),
+                const SizedBox(height: 12),
+                if (_cameraOk)
+                  Text('你專心了 $focused 分鐘（共 $total 分鐘）', style: text.titleLarge),
+                const SizedBox(height: 32),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('回首頁'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('讀書小幫手')),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _format(_left),
+                          style: const TextStyle(
+                            fontSize: 72,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(_onBreak ? '休息中' : '讀書中', style: text.titleLarge),
+                      ],
+                    ),
+                  ),
+                  // 鏡頭畫面一直顯示，讓孩子知道小幫手在看。
+                  SizedBox(
+                    width: 120,
+                    child: CameraFaceSensor(
+                      showPreview: true,
+                      onSample: _watcher.addSample,
+                      onStatus: (ok) {
+                        if (mounted) setState(() => _cameraOk = ok);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const Spacer(),
+              const Text('🦉', style: TextStyle(fontSize: 96)),
+              Text(
+                _cameraOk ? _owl : '鏡頭沒有開啟，小幫手看不到你',
+                textAlign: TextAlign.center,
+                style: text.headlineMedium,
+              ),
+              const Spacer(),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.tonal(
+                      onPressed: _toggleBreak,
+                      child: Text(_onBreak ? '繼續' : '休息一下'),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: FilledButton.tonal(
+                      onPressed: _finish,
+                      child: const Text('結束'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

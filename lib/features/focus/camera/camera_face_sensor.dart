@@ -5,27 +5,38 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 
-import '../focus_monitor.dart';
 import 'face_reading.dart';
 
-/// 用前鏡頭在手機上判斷孩子有沒有在看螢幕，結果交給 [FocusMonitor]。
+/// 用前鏡頭在手機上做臉部偵測，每張畫面的數值交給 [onSample]。
 ///
 /// - 不拍照、不錄影、不存檔、不上傳；每張畫面分析完就丟掉。
 /// - 不做身分辨識，只看臉在不在、頭的角度、眼睛開合。
 /// - 本身就是畫面上的鏡頭提示（App Store 要求使用鏡頭時要讓使用者知道）。
 /// - 鏡頭打不開（權限被拒等）時顯示提示，其他功能照常運作。
-class CameraFocusSensor extends StatefulWidget {
-  const CameraFocusSensor({super.key, required this.monitor});
+class CameraFaceSensor extends StatefulWidget {
+  const CameraFaceSensor({
+    super.key,
+    required this.onSample,
+    this.showPreview = false,
+    this.onStatus,
+  });
 
-  final FocusMonitor monitor;
+  final void Function(FaceSample sample) onSample;
+
+  /// true：顯示鏡頭畫面（讀書小幫手用，讓孩子知道鏡頭開著，也方便擺放）；
+  /// false：只顯示小標籤。
+  final bool showPreview;
+
+  /// 鏡頭是否可用（false = 權限被拒或沒有鏡頭）。
+  final void Function(bool available)? onStatus;
 
   @override
-  State<CameraFocusSensor> createState() => _CameraFocusSensorState();
+  State<CameraFaceSensor> createState() => _CameraFaceSensorState();
 }
 
 enum _Status { starting, running, unavailable }
 
-class _CameraFocusSensorState extends State<CameraFocusSensor>
+class _CameraFaceSensorState extends State<CameraFaceSensor>
     with WidgetsBindingObserver {
   /// 每秒分析約 3 張就夠，省電。
   static const _interval = Duration(milliseconds: 333);
@@ -91,9 +102,11 @@ class _CameraFocusSensorState extends State<CameraFocusSensor>
       if (!mounted || _controller != controller) return;
       await controller.startImageStream(_onImage);
       setState(() => _status = _Status.running);
+      widget.onStatus?.call(true);
     } on CameraException {
       _controller = null;
       if (mounted) setState(() => _status = _Status.unavailable);
+      widget.onStatus?.call(false);
     }
   }
 
@@ -113,11 +126,7 @@ class _CameraFocusSensorState extends State<CameraFocusSensor>
       if (input == null) return;
       final faces = await _detector.processImage(input);
       if (!mounted) return;
-      final reading = _read(faces);
-      widget.monitor.recordFace(
-        lookingAtScreen: reading.lookingAtScreen,
-        eyesClosed: reading.eyesClosed,
-      );
+      widget.onSample(_read(faces));
     } catch (_) {
       // 單張畫面失敗就跳過。
     } finally {
@@ -125,8 +134,8 @@ class _CameraFocusSensorState extends State<CameraFocusSensor>
     }
   }
 
-  FaceReading _read(List<Face> faces) {
-    if (faces.isEmpty) return classifyFace(facePresent: false);
+  FaceSample _read(List<Face> faces) {
+    if (faces.isEmpty) return const FaceSample.none();
     // 畫面中最大的臉，通常是正在使用的孩子。
     final face = faces.reduce(
       (a, b) =>
@@ -135,7 +144,7 @@ class _CameraFocusSensorState extends State<CameraFocusSensor>
           ? a
           : b,
     );
-    return classifyFace(
+    return FaceSample(
       facePresent: true,
       yaw: face.headEulerAngleY,
       pitch: face.headEulerAngleX,
@@ -189,6 +198,36 @@ class _CameraFocusSensorState extends State<CameraFocusSensor>
 
   @override
   Widget build(BuildContext context) {
+    final controller = _controller;
+    if (widget.showPreview) {
+      if (_status == _Status.running &&
+          controller != null &&
+          controller.value.isInitialized) {
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: AspectRatio(
+            aspectRatio: 3 / 4,
+            child: FittedBox(
+              fit: BoxFit.cover,
+              child: SizedBox(
+                width: controller.value.previewSize?.height ?? 300,
+                height: controller.value.previewSize?.width ?? 400,
+                child: CameraPreview(controller),
+              ),
+            ),
+          ),
+        );
+      }
+      return AspectRatio(
+        aspectRatio: 3 / 4,
+        child: Center(
+          child: Text(
+            _status == _Status.unavailable ? '鏡頭沒有開啟，請到手機設定允許使用鏡頭' : '鏡頭啟動中…',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
     final (icon, label) = switch (_status) {
       _Status.starting => (Icons.videocam_outlined, '鏡頭啟動中'),
       _Status.running => (Icons.videocam, '小幫手陪你'),
