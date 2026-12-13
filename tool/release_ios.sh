@@ -1,5 +1,5 @@
 #!/bin/bash
-# 打包 iOS 並上傳到 App Store Connect（流程同 zeroegg-kids-news）
+# 打包 iOS 並上傳到 App Store Connect（流程同 zeroegg-kids-news；Release 用手動簽章）
 #
 #   tool/release_ios.sh 2        # build 號碼要比上一次大
 #
