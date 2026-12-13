@@ -62,7 +62,10 @@ VOICE=zh-TW-HsiaoYuNeural ./tool/generate_voice_edge.sh --force          # 曉�
 ```
 
 需要 `pip install edge-tts`（舊版會被微軟拒絕連線，請用 7.4 以上）。
-也可改用生活網配音 API：設定 `VOICE_API_KEY` 後執行 `./tool/generate_voice.sh`。
+也可改用自架 GPU 語音合成 API（台灣國語主播，說明見 `autoVideo/docs/語音合成API_使用說明.md`）：
+設定 `TTS_API_KEY`（與重啟後的 `TTS_BASE`）後執行 `./tool/generate_voice_gpu.sh --list` 看主播，
+再 `VOICE=<主播> ./tool/generate_voice_gpu.sh --force` 重錄。
+或用生活網配音 API：設定 `VOICE_API_KEY` 後執行 `./tool/generate_voice.sh`。
 缺少的語音檔會改用手機內建語音朗讀。
 
 ## 專注小幫手
