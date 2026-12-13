@@ -53,13 +53,17 @@ lib/
 
 ### 語音檔
 
-台詞在 `assets/voice/lines.tsv`。設定 `VOICE_API_KEY` 後執行下面指令，會用配音 API（新主播-50）產生 `assets/voice/*.mp3` 並打包進 app：
+台詞在 `assets/voice/lines.tsv`，語音檔 `assets/voice/*.mp3` 已打包進 app（播放時離線）。
+目前用 Edge TTS 曉臻（溫暖大姊姊）、語速 -10%、音調 +3Hz。改台詞後重錄：
 
 ```bash
-./tool/generate_voice.sh
+./tool/generate_voice_edge.sh --force                                   # 曉臻
+VOICE=zh-TW-HsiaoYuNeural ./tool/generate_voice_edge.sh --force          # 曉雨（年輕童趣）
 ```
 
-還沒產生的句子會用手機內建語音朗讀，一樣離線。
+需要 `pip install edge-tts`（舊版會被微軟拒絕連線，請用 7.4 以上）。
+也可改用生活網配音 API：設定 `VOICE_API_KEY` 後執行 `./tool/generate_voice.sh`。
+缺少的語音檔會改用手機內建語音朗讀。
 
 ## 專注小幫手
 
