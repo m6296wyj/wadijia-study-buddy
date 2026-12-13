@@ -54,18 +54,17 @@ lib/
 ### 語音檔
 
 台詞在 `assets/voice/lines.tsv`，語音檔 `assets/voice/*.mp3` 已打包進 app（播放時離線）。
-目前用 Edge TTS 曉臻（溫暖大姊姊）、語速 -10%、音調 +3Hz。改台詞後重錄：
+
+目前用自架 GPU 語音合成 API 的「瑪雅-旁白」（鴨鴨姊姊聲紋＋活潑語調，與 autoVideo 兒童有聲書旁白相同），語速 1.1。
+改台詞後重錄（需與 GPU 主機在同一個區網，不需要金鑰）：
 
 ```bash
-./tool/generate_voice_edge.sh --force                                   # 曉臻
-VOICE=zh-TW-HsiaoYuNeural ./tool/generate_voice_edge.sh --force          # 曉雨（年輕童趣）
+VOICE=瑪雅-旁白 SPEED=1.1 ./tool/generate_voice_gpu.sh --force
+./tool/generate_voice_gpu.sh --list        # 看所有聲音
 ```
 
-需要 `pip install edge-tts`（舊版會被微軟拒絕連線，請用 7.4 以上）。
-也可改用自架 GPU 語音合成 API（台灣國語主播，說明見 `autoVideo/docs/語音合成API_使用說明.md`）：
-設定 `TTS_API_KEY`（與重啟後的 `TTS_BASE`）後執行 `./tool/generate_voice_gpu.sh --list` 看主播，
-再 `VOICE=<主播> ./tool/generate_voice_gpu.sh --force` 重錄。
-或用生活網配音 API：設定 `VOICE_API_KEY` 後執行 `./tool/generate_voice.sh`。
+不在區網時可設定 `TTS_BASE`（對外網址）與 `TTS_API_KEY` 後使用，見 `autoVideo/docs/語音合成API_使用說明.md`。
+其他備案：`./tool/generate_voice_edge.sh`（Edge TTS，免金鑰）、`./tool/generate_voice.sh`（生活網配音 API）。
 缺少的語音檔會改用手機內建語音朗讀。
 
 ## 專注小幫手
