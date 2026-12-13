@@ -55,11 +55,11 @@ lib/
 
 台詞在 `assets/voice/lines.tsv`，語音檔 `assets/voice/*.mp3` 已打包進 app（播放時離線）。
 
-目前用自架 GPU 語音合成 API 的「瑪雅-旁白」（鴨鴨姊姊聲紋＋活潑語調，與 autoVideo 兒童有聲書旁白相同），語速 1.1。
+目前用自架 GPU 語音合成 API 的「說書人-溫暖」，語速 0.9。
 改台詞後重錄（需與 GPU 主機在同一個區網，不需要金鑰）：
 
 ```bash
-VOICE=瑪雅-旁白 SPEED=1.1 ./tool/generate_voice_gpu.sh --force
+VOICE=說書人-溫暖 SPEED=0.9 ./tool/generate_voice_gpu.sh --force
 ./tool/generate_voice_gpu.sh --list        # 看所有聲音
 ```
 
