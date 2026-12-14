@@ -4,7 +4,7 @@ import 'parent_gate.dart';
 import 'parent_settings.dart';
 
 const cameraExplanation =
-    '開啟後，學習時會用前鏡頭在手機上判斷孩子有沒有在看題目。'
+    '開啟後，寫作業時會用前鏡頭在平板上判斷孩子有沒有專心。'
     '孩子分心太久或看起來累了，小幫手會溫和地問「需要幫忙嗎？」\n\n'
     '・不拍照、不錄影、不存檔、不上傳\n'
     '・不做身分辨識\n'

@@ -427,7 +427,7 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
     return Padding(
       padding: const EdgeInsets.only(right: 12),
       child: Tooltip(
-        message: '鏡頭只在手機上判斷你有沒有在看題目，不會拍照或錄影',
+        message: '鏡頭只在平板上判斷你有沒有在專心寫作業，不會拍照或錄影',
         child: Chip(avatar: Icon(icon, size: 18), label: Text(label)),
       ),
     );

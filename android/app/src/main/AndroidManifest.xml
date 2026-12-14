@@ -5,10 +5,6 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
-    <!-- 英文小對話要連後端產生教材。 -->
-    <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- 英文小對話：孩子用說的選主題。錄音只送後端理解，不存檔。 -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <application
         android:label="kids_ai_learn"
         android:name="${applicationName}"
@@ -47,10 +43,6 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
-        <!-- 英文小對話：用裝置內建的英文語音念單字和對話。 -->
-        <intent>
-            <action android:name="android.intent.action.TTS_SERVICE" />
-        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

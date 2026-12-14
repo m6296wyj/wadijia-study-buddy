@@ -4,10 +4,8 @@
 <dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>麥克風只用來聽孩子說想學的主題，聲音送去理解後就丟掉，不會存檔。</string>
 	<key>NSCameraUsageDescription</key>
-	<string>鏡頭只用來在手機上判斷孩子是否在看題目，不會拍照、錄影、存檔或上傳。</string>
+	<string>鏡頭只用來在裝置上判斷孩子是否專心寫作業，不會拍照、錄影、存檔或上傳。</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
