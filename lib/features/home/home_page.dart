@@ -26,7 +26,7 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('小小AI學堂'),
+        title: const Text('零鴨蛋陪讀'),
         actions: [
           IconButton(
             tooltip: '家長設定',
