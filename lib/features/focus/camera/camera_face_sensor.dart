@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
@@ -55,18 +56,43 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
   bool _busy = false;
   DateTime _lastRun = DateTime.fromMillisecondsSinceEpoch(0);
 
+  /// 鏡頭同一時間只能給一個畫面用。換頁時（擺放 → 讀書中）新頁面會比舊頁面
+  /// 先建立，兩個同時開前鏡頭在 iOS 上會讓新的影像卡住。
+  /// 所以每個畫面建立時就排隊，等前一個畫面整個關閉、鏡頭釋放完才開始。
+  static Future<void> _queue = Future.value();
+  final _released = Completer<void>();
+  late final Future<void> _myTurn;
+
+  /// 自己這個畫面上一次關鏡頭（切到背景時）的完成時間點。
+  Future<void> _lastClose = Future.value();
+  bool _starting = false;
+
+  // 診斷用：長按鏡頭畫面顯示。
+  bool _showStats = false;
+  int _framesThisSecond = 0;
+  int _fps = 0;
+  bool _lastFace = false;
+  DateTime _fpsWindow = DateTime.now();
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _myTurn = _queue;
+    _queue = _released.future;
     _start();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _stop();
+    _close();
+    final closing = _lastClose;
     _detector.close();
+    // 鏡頭完全釋放後才讓下一個畫面使用。
+    closing.whenComplete(() {
+      if (!_released.isCompleted) _released.complete();
+    });
     super.dispose();
   }
 
@@ -75,23 +101,18 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
     // 離開 app 就關鏡頭，回來再開。
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.hidden) {
-      _stop();
+      _close();
     } else if (state == AppLifecycleState.resumed && _controller == null) {
       _start();
     }
   }
 
-  /// 鏡頭同一時間只能給一個畫面用。換頁時（擺放 → 讀書中）新頁面會比舊頁面
-  /// 先建立，所以新頁面要等舊頁面的鏡頭完全釋放才開，否則 iOS 上畫面會卡住。
-  static Future<void> _released = Future.value();
-
-  bool _starting = false;
-
   Future<void> _start() async {
     if (_starting) return;
     _starting = true;
     try {
-      await _released;
+      await _myTurn;
+      await _lastClose;
       if (!mounted || _controller != null) return;
       final cameras = await availableCameras();
       final front = cameras.where(
@@ -109,8 +130,10 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
       );
       _controller = controller;
       await controller.initialize();
+      // 初始化期間頁面關了或切到背景：_close 已經負責釋放。
       if (!mounted || _controller != controller) return;
       await controller.startImageStream(_onImage);
+      if (!mounted) return;
       setState(() => _status = _Status.running);
       widget.onStatus?.call(true);
     } on CameraException {
@@ -122,12 +145,12 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
     }
   }
 
-  void _stop() {
+  /// 關掉鏡頭（停止影像串流再釋放），完成時間記在 [_lastClose]。
+  void _close() {
     final controller = _controller;
     _controller = null;
     if (controller == null) return;
-    // 排進佇列：下一個要用鏡頭的畫面會等這裡做完。
-    _released = _released.then((_) async {
+    _lastClose = _lastClose.then((_) async {
       try {
         if (controller.value.isStreamingImages) {
           await controller.stopImageStream();
@@ -141,6 +164,13 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
 
   Future<void> _onImage(CameraImage image) async {
     final now = DateTime.now();
+    _framesThisSecond++;
+    if (now.difference(_fpsWindow) >= const Duration(seconds: 1)) {
+      _fps = _framesThisSecond;
+      _framesThisSecond = 0;
+      _fpsWindow = now;
+      if (_showStats && mounted) setState(() {});
+    }
     if (_busy || now.difference(_lastRun) < _interval) return;
     _busy = true;
     _lastRun = now;
@@ -149,7 +179,9 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
       if (input == null) return;
       final faces = await _detector.processImage(input);
       if (!mounted) return;
-      widget.onSample(_read(faces));
+      final sample = _read(faces);
+      _lastFace = sample.facePresent;
+      widget.onSample(sample);
     } catch (_) {
       // 單張畫面失敗就跳過。
     } finally {
@@ -226,16 +258,40 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
       if (_status == _Status.running &&
           controller != null &&
           controller.value.isInitialized) {
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: AspectRatio(
-            aspectRatio: 3 / 4,
-            child: FittedBox(
-              fit: BoxFit.cover,
-              child: SizedBox(
-                width: controller.value.previewSize?.height ?? 300,
-                height: controller.value.previewSize?.width ?? 400,
-                child: CameraPreview(controller),
+        return GestureDetector(
+          // 長按顯示診斷資訊（每秒收到幾張畫面、有沒有偵測到臉）。
+          onLongPress: () => setState(() => _showStats = !_showStats),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: AspectRatio(
+              aspectRatio: 3 / 4,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.cover,
+                    child: SizedBox(
+                      width: controller.value.previewSize?.height ?? 300,
+                      height: controller.value.previewSize?.width ?? 400,
+                      child: CameraPreview(controller),
+                    ),
+                  ),
+                  if (_showStats)
+                    Align(
+                      alignment: Alignment.bottomLeft,
+                      child: Container(
+                        color: Colors.black54,
+                        padding: const EdgeInsets.all(4),
+                        child: Text(
+                          '畫面 $_fps/秒\n臉 ${_lastFace ? '有' : '無'}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),

@@ -1,6 +1,5 @@
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 
 /// 解析 assets/voice/lines.tsv（第一行是標題：id、text）。
 Map<String, String> parseVoiceLines(String tsv) {
@@ -14,13 +13,12 @@ Map<String, String> parseVoiceLines(String tsv) {
   return lines;
 }
 
-/// 播放語音提醒，全部離線。
+/// 播放語音提醒，全部離線：播放 `assets/voice/{id}.mp3`（用 tool/generate_voice_gpu.sh 預先產生）。
 ///
-/// 優先播放 `assets/voice/{id}.mp3`（用 tool/generate_voice.sh 以配音 API 預先產生）；
-/// 還沒產生的句子改用手機內建語音朗讀 lines.tsv 裡的文字。
+/// 不使用手機內建朗讀：它在 iOS 會改動音訊設定，可能干擾鏡頭。
+/// 音訊設成與其他聲音混合，不搶走其他 app 或鏡頭的音訊設定。
 class VoiceCoach {
   final _player = AudioPlayer();
-  final _tts = FlutterTts();
   Map<String, String> _lines = {};
   final Set<String> _recorded = {};
 
@@ -33,25 +31,28 @@ class VoiceCoach {
         await rootBundle.load('assets/voice/$id.mp3');
         _recorded.add(id);
       } catch (_) {
-        // 還沒錄，用手機朗讀。
+        // 還沒錄：不播放。
       }
     }
-    await _tts.setLanguage('zh-TW');
-    await _tts.setSpeechRate(0.45);
+    try {
+      await _player.setAudioContext(
+        AudioContextConfig(
+          focus: AudioContextConfigFocus.mixWithOthers,
+        ).build(),
+      );
+    } catch (_) {}
   }
 
+  /// 已錄好的句子（測試用）。
+  Set<String> get recorded => _recorded;
+
   Future<void> say(String id) async {
+    if (!_recorded.contains(id) || !_lines.containsKey(id)) return;
     await _player.stop();
-    await _tts.stop();
-    if (_recorded.contains(id)) {
-      await _player.play(AssetSource('voice/$id.mp3'));
-    } else if (_lines[id] case final text?) {
-      await _tts.speak(text);
-    }
+    await _player.play(AssetSource('voice/$id.mp3'));
   }
 
   Future<void> dispose() async {
     await _player.dispose();
-    await _tts.stop();
   }
 }

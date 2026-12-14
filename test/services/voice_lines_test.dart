@@ -18,6 +18,11 @@ void main() {
       'finish',
     ]) {
       expect(lines[id], isNotEmpty, reason: id);
+      expect(
+        File('assets/voice/$id.mp3').existsSync(),
+        isTrue,
+        reason: '$id.mp3 未產生',
+      );
     }
   });
 }
