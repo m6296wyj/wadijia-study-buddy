@@ -63,6 +63,7 @@ enum _State {
 class StudyWatcher {
   StudyWatcher({
     required this.onAlert,
+    this.onLearned,
     this.leftSeatLimit = const Duration(seconds: 30),
     this.lookAroundLimit = const Duration(seconds: 15),
     this.headUpLimit = const Duration(seconds: 20),
@@ -85,6 +86,9 @@ class StudyWatcher {
   }) : _now = now ?? DateTime.now;
 
   final void Function(StudyAlert alert) onAlert;
+
+  /// 第一次學會孩子寫作業的姿勢時呼叫（畫面上告訴孩子「小幫手記住了」）。
+  final VoidCallback? onLearned;
 
   /// 累積多久看不到人才提醒。
   final Duration leftSeatLimit;
@@ -421,6 +425,7 @@ class StudyWatcher {
     // 一開始還沒低頭寫字時，基準比較不會被抬頭的角度帶偏。
     _basePitch = _quantile([for (final (_, _, p) in _poses) p], 0.25);
     if (first) {
+      onLearned?.call();
       debugPrint(
         '[study] 寫作業的方向 左右=${_baseYaw!.round()}° 上下=${_basePitch!.round()}°',
       );

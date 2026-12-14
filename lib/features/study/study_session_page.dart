@@ -20,7 +20,23 @@ class StudySessionPage extends StatefulWidget {
 
 class _StudySessionPageState extends State<StudySessionPage> {
   final _coach = VoiceCoach();
-  late final _watcher = StudyWatcher(onAlert: _onAlert);
+  late final _watcher = StudyWatcher(onAlert: _onAlert, onLearned: _onLearned);
+
+  /// 小幫手學會孩子寫作業的姿勢了：跳一顆星星。
+  bool _learned = false;
+  bool _starBig = false;
+
+  void _onLearned() {
+    if (!mounted) return;
+    setState(() {
+      _learned = true;
+      _starBig = true;
+    });
+    Future.delayed(const Duration(milliseconds: 1200), () {
+      if (mounted) setState(() => _starBig = false);
+    });
+  }
+
   Timer? _ticker;
   late Duration _left = widget.duration;
   bool _onBreak = false;
@@ -145,6 +161,11 @@ class _StudySessionPageState extends State<StudySessionPage> {
                                     left: _left,
                                     paused: _onBreak,
                                   ),
+                                  const SizedBox(height: 12),
+                                  _LearnedBadge(
+                                    learned: _learned,
+                                    big: _starBig,
+                                  ),
                                 ],
                               ),
                             ),
@@ -195,6 +216,35 @@ class _StudySessionPageState extends State<StudySessionPage> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 學習中顯示「小幫手正在看你寫字」，學好了跳一顆星星。
+class _LearnedBadge extends StatelessWidget {
+  const _LearnedBadge({required this.learned, required this.big});
+
+  final bool learned;
+  final bool big;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.titleMedium;
+    if (!learned) {
+      return Text('👀 小幫手正在看你寫字…', style: style);
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AnimatedScale(
+          scale: big ? 2.6 : 1,
+          duration: const Duration(milliseconds: 500),
+          curve: Curves.elasticOut,
+          child: const Text('⭐', style: TextStyle(fontSize: 28)),
+        ),
+        const SizedBox(width: 8),
+        Text('小幫手記住了！', style: style),
+      ],
     );
   }
 }
