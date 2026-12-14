@@ -123,6 +123,12 @@ class StudyWatcher {
 
   final List<(DateTime, _State)> _history = [];
   final List<(DateTime, double)> _yaws = [];
+
+  /// 一直朝同一個新方向（平板被移動了）的紀錄。
+  final List<(DateTime, double)> _moved = [];
+
+  /// 穩定朝新方向多久，就當作平板換位置、重新學方向。
+  static const _moveAfter = Duration(minutes: 2);
   DateTime? _lastBaseUpdate;
   double? _baseYaw;
 
@@ -175,9 +181,8 @@ class StudyWatcher {
     var step = last == null ? Duration.zero : now.difference(last);
     if (step > const Duration(seconds: 1)) step = const Duration(seconds: 1);
     _total += step;
-    _learnDirection(sample, now);
-
     final state = _classify(sample, now);
+    _learnDirection(sample, state, now);
     if (state == _State.focused || state == _State.headDown) _focused += step;
 
     _history.add((now, state));
@@ -325,6 +330,24 @@ class StudyWatcher {
     return _State.leftSeat;
   }
 
+  /// 平板移位置時，孩子看作業的方向會穩定地換到新角度；
+  /// 東張西望則是到處看，角度分散。
+  void _watchForMove(double yaw, DateTime now) {
+    _moved.add((now, yaw));
+    if (now.difference(_moved.first.$1) < _moveAfter) return;
+    final sorted = [for (final (_, y) in _moved) y]..sort();
+    final q1 = sorted[sorted.length ~/ 4];
+    final q3 = sorted[sorted.length * 3 ~/ 4];
+    if (q3 - q1 <= 10) {
+      debugPrint('[study] 平板換位置，重新學方向');
+      _yaws
+        ..clear()
+        ..addAll(_moved);
+      _baseYaw = sorted[sorted.length ~/ 2];
+    }
+    _moved.clear();
+  }
+
   bool _turnedAway(FaceSample s) {
     final yaw = _smoothYaw;
     final base = _baseYaw;
@@ -332,10 +355,16 @@ class StudyWatcher {
     return yaw != null && base != null && (yaw - base).abs() > maxYaw;
   }
 
-  void _learnDirection(FaceSample s, DateTime now) {
+  void _learnDirection(FaceSample s, _State state, DateTime now) {
     final yaw = s.yaw;
     if (s.facePresent && !s.eyesClosed && yaw != null) {
-      _yaws.add((now, yaw));
+      if (state == _State.lookingAround) {
+        _watchForMove(yaw, now);
+      } else {
+        // 轉頭時的角度不拿來學，否則轉久了基準會被拉過去。
+        _yaws.add((now, yaw));
+        _moved.clear();
+      }
     }
     final oldest = now.subtract(directionWindow);
     while (_yaws.isNotEmpty && _yaws.first.$1.isBefore(oldest)) {

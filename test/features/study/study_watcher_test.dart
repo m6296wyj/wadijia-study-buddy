@@ -363,4 +363,16 @@ void main() {
       expect(alerts, isEmpty);
     });
   });
+
+  test('looking away does not drag the learned direction (device data)', () {
+    fakeAsync((async) {
+      final w = build(async);
+      feed(async, w, yawAt(42), const Duration(seconds: 25));
+      expect(w.baseYaw, 42);
+      for (final y in [61, 22, 27, 29, 20, 24, 33, 11, 19, 25]) {
+        feed(async, w, yawAt(y.toDouble()), const Duration(seconds: 3));
+      }
+      expect(w.baseYaw, 42);
+    });
+  });
 }
