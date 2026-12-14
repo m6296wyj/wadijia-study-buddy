@@ -4,13 +4,6 @@
 <dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>家長設定孩子的暱稱時，連家裡的語音主機錄製有名字的提醒語音。</string>
 	<key>NSCameraUsageDescription</key>
 	<string>鏡頭只用來在裝置上判斷孩子是否專心寫作業，不會拍照、錄影、存檔或上傳。</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
