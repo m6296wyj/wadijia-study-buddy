@@ -15,13 +15,15 @@ API：
                              或 {"audio": "<base64 WAV>", "format": "wav"}（錄音只在記憶體處理，不存檔）
     200 主題包 JSON
     400 {"error": "too_long" | "empty" | "unsuitable" | "no_speech"}
-    501 {"error": "voice_unavailable"}（還沒設定語音理解）
+    502 {"error": "voice_unavailable"}（語音理解暫時失敗）
+  用說的時候，回傳的主題包會多一個 "heard"（小幫手聽到的話）。
     401 {"error": "unauthorized"}
     429 {"error": "daily_limit"}
     502 {"error": "busy"}
   GET  /healthz
 """
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -50,7 +52,7 @@ def _load_env_file() -> None:
 
 _load_env_file()
 sys.path.insert(0, HERE)
-from topic_pack import ask, check  # noqa: E402
+from topic_pack import ask, check, transcribe  # noqa: E402
 
 TOKEN = os.environ.get("KIDS_APP_TOKEN", "")
 MAX_TEXT = 30
@@ -202,18 +204,39 @@ class Handler(BaseHTTPRequestHandler):
             audio = req.get("audio")
         except (ValueError, AttributeError):
             return self._send(400, {"error": "bad_request"})
+        heard = None
         if audio:
-            return self._send(501, {"error": "voice_unavailable"})
+            try:
+                wav = base64.b64decode(str(audio), validate=True)
+            except ValueError:
+                return self._send(400, {"error": "bad_request"})
+            if wav[:4] != b"RIFF" or wav[8:12] != b"WAVE":
+                return self._send(400, {"error": "bad_request"})
+            t0 = time.time()
+            try:
+                heard = transcribe(wav)
+            except Exception as e:  # noqa: BLE001
+                log(f"語音理解失敗 {type(e).__name__}: {e}")
+                return self._send(502, {"error": "voice_unavailable"})
+            finally:
+                del wav, audio  # 錄音不留
+            log(f"聽到 {len(heard)} 字 {time.time()-t0:.1f}s")
+            if not heard:
+                return self._send(400, {"error": "no_speech", "heard": ""})
+            text = heard
         if not text:
             return self._send(400, {"error": "empty"})
-        if len(text) > MAX_TEXT:
+        if len(text) > MAX_TEXT and heard is None:
             return self._send(400, {"error": "too_long"})
+        text = text[:60]
         if BLOCK.search(text):
             log("擋下不適合的主題")
-            return self._send(400, {"error": "unsuitable"})
+            return self._send(400, {"error": "unsuitable", "heard": heard})
         t0 = time.time()
         code, body = generate(text)
         log(f"{code} 主題={body.get('topic_zh', body.get('error'))} {time.time()-t0:.1f}s")
+        if heard is not None:
+            body = {**body, "heard": heard}
         self._send(code, body)
 
 

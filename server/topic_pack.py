@@ -1,4 +1,5 @@
 """英文小對話主題包：提示詞、呼叫 CLIProxy、檢查格式。伺服器和工具共用。"""
+import base64
 import json
 import os
 import re
@@ -6,6 +7,12 @@ import urllib.request
 
 BASE = os.environ.get("CLIPROXY_BASE", "https://cliproxy.zeroegg.tw")
 MODEL = os.environ.get("CLIPROXY_MODEL", "")  # 空白 = 伺服器預設
+# 聽錄音用的模型：CLIProxy 上目前只有 gpt-6.3-astra 收音訊（2026-12-14 實測）。
+AUDIO_MODEL = os.environ.get("CLIPROXY_AUDIO_MODEL", "gpt-6.3-astra")
+
+HEAR = """這是台灣小朋友（6～12 歲）用中文說「想學什麼英文」的錄音。
+只輸出聽到的話（台灣繁體中文逐字稿），不要加任何說明、引號或標點以外的文字。
+如果沒有人說話、只有雜音、或完全聽不清楚，只輸出：（聽不清楚）"""
 
 SYSTEM = """你是台灣國小低年級（6～9 歲）英文老師，幫孩子做「生活情境英文小對話」教材。
 孩子會用中文說出想學的東西（可能是一句話或語音辨識的結果，可能有錯字），先判斷孩子想學的生活情境，再產生教材。
@@ -52,6 +59,52 @@ def ask(text: str, timeout: float = 120) -> dict:
     out = res["choices"][0]["message"]["content"].strip()
     out = re.sub(r"^```(?:json)?\s*|\s*```$", "", out)
     return json.loads(out)
+
+
+def _post(path: str, body: dict, timeout: float) -> dict:
+    req = urllib.request.Request(
+        f"{BASE}{path}",
+        data=json.dumps(body).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "kids-ai-learn/1.0",
+            "Authorization": f"Bearer {os.environ['CLIPROXY_KEY']}",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+def transcribe(wav: bytes, timeout: float = 60) -> str:
+    """把孩子的錄音（WAV）交給 CLIProxy 聽，回傳逐字稿；聽不清楚回傳空字串。
+    錄音只在記憶體裡，不寫檔。直連 CLIProxy 的 /v1/responses（chat 介面會轉錯音訊格式）。"""
+    url = "data:audio/wav;base64," + base64.b64encode(wav).decode()
+    res = _post(
+        "/v1/responses",
+        {
+            "model": AUDIO_MODEL,
+            "input": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "input_text", "text": HEAR},
+                        {"type": "input_audio", "audio_url": url,
+                         "format": {"type": "audio/wav"}},
+                    ],
+                }
+            ],
+        },
+        timeout,
+    )
+    text = "".join(
+        c.get("text", "")
+        for o in res.get("output", [])
+        for c in (o.get("content") or [])
+        if isinstance(c, dict)
+    ).strip()
+    if not text or "聽不清楚" in text:
+        return ""
+    return text.strip("「」\"' ")
 
 
 def check(pack: dict) -> list[str]:
