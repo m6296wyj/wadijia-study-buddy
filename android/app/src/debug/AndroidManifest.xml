@@ -4,4 +4,6 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- 開發時連本機的 kids_api（http）。正式版只連 https。 -->
+    <application android:usesCleartextTraffic="true" />
 </manifest>

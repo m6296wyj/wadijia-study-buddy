@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+    <!-- 英文小對話要連後端產生教材。 -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="kids_ai_learn"
         android:name="${applicationName}"

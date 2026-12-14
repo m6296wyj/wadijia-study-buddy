@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../services/ai/ai_service.dart';
 import '../chat/chat_page.dart';
+import '../english/english_topic_page.dart';
 import '../parent/camera_consent.dart';
 import '../parent/parent_settings.dart';
 import '../quiz/quiz_page.dart';
@@ -53,6 +54,15 @@ class _HomePageState extends State<HomePage> {
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const StudySetupPage()),
+              ),
+            ),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              icon: const Icon(Icons.translate, size: 32),
+              label: const Text('英文小對話'),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const EnglishTopicPage()),
               ),
             ),
             const SizedBox(height: 20),
