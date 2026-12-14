@@ -427,4 +427,15 @@ void main() {
       expect(alerts, isEmpty);
     });
   });
+
+  test('starting with head up, then writing: head-up is still caught', () {
+    fakeAsync((async) {
+      final w = build(async);
+      feed(async, w, pose(24, 11), const Duration(seconds: 15));
+      feed(async, w, pose(24, -12), const Duration(seconds: 30));
+      expect(w.basePitch, lessThan(0));
+      feed(async, w, pose(23, 16), const Duration(seconds: 22));
+      expect(alerts, contains(StudyAlert.lookingAround));
+    });
+  });
 }

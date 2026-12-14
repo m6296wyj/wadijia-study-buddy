@@ -415,7 +415,9 @@ class StudyWatcher {
     }
     final first = _baseYaw == null;
     _baseYaw = _median([for (final (_, y, _) in _poses) y]);
-    _basePitch = _median([for (final (_, _, p) in _poses) p]);
+    // 寫作業的標準姿勢是低頭：取偏低頭的那一段（第 25 百分位），
+    // 一開始還沒低頭寫字時，基準比較不會被抬頭的角度帶偏。
+    _basePitch = _quantile([for (final (_, _, p) in _poses) p], 0.25);
     if (first) {
       debugPrint(
         '[study] 寫作業的方向 左右=${_baseYaw!.round()}° 上下=${_basePitch!.round()}°',
@@ -439,6 +441,11 @@ class StudyWatcher {
       _basePitch = _median(pitches);
     }
     _moved.clear();
+  }
+
+  static double _quantile(List<double> values, double q) {
+    final sorted = [...values]..sort();
+    return sorted[(sorted.length * q).floor().clamp(0, sorted.length - 1)];
   }
 
   static double _median(List<double> values) {
