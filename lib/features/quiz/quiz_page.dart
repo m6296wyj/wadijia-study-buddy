@@ -7,6 +7,7 @@ import '../focus/focus_monitor.dart';
 import '../focus/focus_watcher.dart';
 import '../focus/help_sheet.dart';
 import '../parent/parent_settings.dart';
+import '../../core/widgets/keep_screen_on.dart';
 
 enum _Help { hint, think, rest, carryOn }
 
@@ -143,48 +144,50 @@ class _QuizPageState extends State<QuizPage> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final questions = _questions;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('趣味小測驗'),
-        actions: [if (_cameraOn) CameraFaceSensor(onSample: _onFace)],
-      ),
-      body: FocusWatcher(
-        monitor: _monitor,
-        child: Builder(
-          builder: (context) {
-            if (questions == null) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (_index >= questions.length) {
-              return Center(
-                child: Text(
-                  '你答對了 $_score / ${questions.length} 題！',
-                  style: text.headlineMedium,
+    return KeepScreenOn(
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('趣味小測驗'),
+          actions: [if (_cameraOn) CameraFaceSensor(onSample: _onFace)],
+        ),
+        body: FocusWatcher(
+          monitor: _monitor,
+          child: Builder(
+            builder: (context) {
+              if (questions == null) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (_index >= questions.length) {
+                return Center(
+                  child: Text(
+                    '你答對了 $_score / ${questions.length} 題！',
+                    style: text.headlineMedium,
+                  ),
+                );
+              }
+              final q = questions[_index];
+              return Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('第 ${_index + 1} 題', style: text.titleLarge),
+                    const SizedBox(height: 12),
+                    Text(q.question, style: text.headlineMedium),
+                    const SizedBox(height: 32),
+                    for (var i = 0; i < q.options.length; i++)
+                      if (!_hidden.contains(i)) ...[
+                        FilledButton(
+                          onPressed: () => _answer(i),
+                          child: Text(q.options[i]),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                  ],
                 ),
               );
-            }
-            final q = questions[_index];
-            return Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text('第 ${_index + 1} 題', style: text.titleLarge),
-                  const SizedBox(height: 12),
-                  Text(q.question, style: text.headlineMedium),
-                  const SizedBox(height: 32),
-                  for (var i = 0; i < q.options.length; i++)
-                    if (!_hidden.contains(i)) ...[
-                      FilledButton(
-                        onPressed: () => _answer(i),
-                        child: Text(q.options[i]),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                ],
-              ),
-            );
-          },
+            },
+          ),
         ),
       ),
     );

@@ -7,6 +7,7 @@ import '../focus/focus_monitor.dart';
 import '../focus/focus_watcher.dart';
 import '../focus/help_sheet.dart';
 import '../parent/parent_settings.dart';
+import '../../core/widgets/keep_screen_on.dart';
 
 enum _Help { idea, think, carryOn }
 
@@ -110,69 +111,71 @@ class _ChatPageState extends State<ChatPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('問問AI老師'),
-        actions: [if (_cameraOn) CameraFaceSensor(onSample: _onFace)],
-      ),
-      body: FocusWatcher(
-        monitor: _monitor,
-        child: Column(
-          children: [
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  for (final (fromKid, text) in _messages)
-                    Align(
-                      alignment: fromKid
-                          ? Alignment.centerRight
-                          : Alignment.centerLeft,
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(vertical: 6),
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: fromKid
-                              ? scheme.primaryContainer
-                              : scheme.secondaryContainer,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          text,
-                          style: Theme.of(context).textTheme.bodyLarge,
-                        ),
-                      ),
-                    ),
-                  if (_loading)
-                    const Center(child: CircularProgressIndicator()),
-                ],
-              ),
-            ),
-            SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
+    return KeepScreenOn(
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('問問AI老師'),
+          actions: [if (_cameraOn) CameraFaceSensor(onSample: _onFace)],
+        ),
+        body: FocusWatcher(
+          monitor: _monitor,
+          child: Column(
+            children: [
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
                   children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _controller,
-                        style: const TextStyle(fontSize: 20),
-                        decoration: const InputDecoration(hintText: '想問什麼呢？'),
-                        // 系統鍵盤打字不會經過觸控偵測，要另外通知。
-                        onChanged: (_) => _monitor.recordInteraction(),
-                        onSubmitted: (_) => _send(),
+                    for (final (fromKid, text) in _messages)
+                      Align(
+                        alignment: fromKid
+                            ? Alignment.centerRight
+                            : Alignment.centerLeft,
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(vertical: 6),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: fromKid
+                                ? scheme.primaryContainer
+                                : scheme.secondaryContainer,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            text,
+                            style: Theme.of(context).textTheme.bodyLarge,
+                          ),
+                        ),
                       ),
-                    ),
-                    IconButton.filled(
-                      iconSize: 32,
-                      icon: const Icon(Icons.send),
-                      onPressed: _send,
-                    ),
+                    if (_loading)
+                      const Center(child: CircularProgressIndicator()),
                   ],
                 ),
               ),
-            ),
-          ],
+              SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _controller,
+                          style: const TextStyle(fontSize: 20),
+                          decoration: const InputDecoration(hintText: '想問什麼呢？'),
+                          // 系統鍵盤打字不會經過觸控偵測，要另外通知。
+                          onChanged: (_) => _monitor.recordInteraction(),
+                          onSubmitted: (_) => _send(),
+                        ),
+                      ),
+                      IconButton.filled(
+                        iconSize: 32,
+                        icon: const Icon(Icons.send),
+                        onPressed: _send,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

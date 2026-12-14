@@ -1,11 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../services/voice/voice_coach.dart';
 import '../focus/camera/camera_face_sensor.dart';
 import 'study_watcher.dart';
+import '../../core/widgets/keep_screen_on.dart';
 
 /// 讀書中：鏡頭看著孩子，分心太久用語音提醒。
 class StudySessionPage extends StatefulWidget {
@@ -30,7 +30,6 @@ class _StudySessionPageState extends State<StudySessionPage> {
   @override
   void initState() {
     super.initState();
-    WakelockPlus.enable(); // 讀書時螢幕不要自動關掉
     _coach.init().then((_) => _coach.say('start'));
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
   }
@@ -38,7 +37,6 @@ class _StudySessionPageState extends State<StudySessionPage> {
   @override
   void dispose() {
     _ticker?.cancel();
-    WakelockPlus.disable();
     _coach.dispose();
     super.dispose();
   }
@@ -90,6 +88,7 @@ class _StudySessionPageState extends State<StudySessionPage> {
     if (_finished) {
       final focused = _watcher.focusedTime.inMinutes;
       final total = _watcher.totalTime.inMinutes;
+      // 結束畫面不需要保持螢幕開啟。
       return Scaffold(
         appBar: AppBar(title: const Text('讀書小幫手')),
         body: Center(
@@ -115,70 +114,75 @@ class _StudySessionPageState extends State<StudySessionPage> {
       );
     }
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('讀書小幫手')),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _format(_left),
-                          style: const TextStyle(
-                            fontSize: 72,
-                            fontWeight: FontWeight.bold,
+    return KeepScreenOn(
+      child: Scaffold(
+        appBar: AppBar(title: const Text('讀書小幫手')),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _format(_left),
+                            style: const TextStyle(
+                              fontSize: 72,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                        ),
-                        Text(_onBreak ? '休息中' : '讀書中', style: text.titleLarge),
-                      ],
+                          Text(
+                            _onBreak ? '休息中' : '讀書中',
+                            style: text.titleLarge,
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  // 鏡頭畫面一直顯示，讓孩子知道小幫手在看。
-                  SizedBox(
-                    width: 120,
-                    child: CameraFaceSensor(
-                      showPreview: true,
-                      onSample: _watcher.addSample,
-                      onStatus: (ok) {
-                        if (mounted) setState(() => _cameraOk = ok);
-                      },
+                    // 鏡頭畫面一直顯示，讓孩子知道小幫手在看。
+                    SizedBox(
+                      width: 120,
+                      child: CameraFaceSensor(
+                        showPreview: true,
+                        onSample: _watcher.addSample,
+                        onStatus: (ok) {
+                          if (mounted) setState(() => _cameraOk = ok);
+                        },
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const Spacer(),
-              const Text('🦉', style: TextStyle(fontSize: 96)),
-              Text(
-                _cameraOk ? _owl : '鏡頭沒有開啟，小幫手看不到你',
-                textAlign: TextAlign.center,
-                style: text.headlineMedium,
-              ),
-              const Spacer(),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.tonal(
-                      onPressed: _toggleBreak,
-                      child: Text(_onBreak ? '繼續' : '休息一下'),
+                  ],
+                ),
+                const Spacer(),
+                const Text('🦉', style: TextStyle(fontSize: 96)),
+                Text(
+                  _cameraOk ? _owl : '鏡頭沒有開啟，小幫手看不到你',
+                  textAlign: TextAlign.center,
+                  style: text.headlineMedium,
+                ),
+                const Spacer(),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.tonal(
+                        onPressed: _toggleBreak,
+                        child: Text(_onBreak ? '繼續' : '休息一下'),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: FilledButton.tonal(
-                      onPressed: _finish,
-                      child: const Text('結束'),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: FilledButton.tonal(
+                        onPressed: _finish,
+                        child: const Text('結束'),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
