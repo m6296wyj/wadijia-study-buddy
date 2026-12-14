@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../mascot/mascot.dart';
 import '../../app/theme.dart';
 import '../../core/widgets/keep_screen_on.dart';
 import '../../services/voice/voice_coach.dart';
@@ -165,7 +166,16 @@ class _StudySessionPageState extends State<StudySessionPage> {
                                 paused: _onBreak,
                                 size: ring,
                               ),
-                              const SizedBox(height: 28),
+                              const SizedBox(height: 20),
+                              // 小豆芽小小的、淡淡的，跟著狀態換動作，不做動畫。
+                              Opacity(
+                                opacity: 0.6,
+                                child: Mascot(
+                                  poseForStatus(status.label),
+                                  height: 110,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
                               StatusDot(status: status),
                               const SizedBox(height: 12),
                               _LearnedNote(visible: _showLearned),
@@ -288,6 +298,7 @@ class StudyFinishView extends StatefulWidget {
 
 class _StudyFinishViewState extends State<StudyFinishView> {
   bool _shown = false;
+  GrowthStage? _grewTo;
 
   @override
   void initState() {
@@ -295,6 +306,15 @@ class _StudyFinishViewState extends State<StudyFinishView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() => _shown = true);
     });
+    _countFinish();
+  }
+
+  Future<void> _countFinish() async {
+    final n = await Growth.addOne();
+    final now = Growth.stageFor(n);
+    if (now != Growth.stageFor(n - 1) && mounted) {
+      setState(() => _grewTo = now);
+    }
   }
 
   @override
@@ -317,11 +337,7 @@ class _StudyFinishViewState extends State<StudyFinishView> {
                       ? Duration.zero
                       : const Duration(milliseconds: 900),
                   curve: Curves.easeOutBack,
-                  child: Image.asset(
-                    'assets/images/mascot.png',
-                    height: 140,
-                    semanticLabel: '小豆芽',
-                  ),
+                  child: const Mascot(MascotPose.cheer, height: 150),
                 ),
                 const SizedBox(height: 12),
                 Text('寫完了！', style: text.headlineMedium),
@@ -335,11 +351,29 @@ class _StudyFinishViewState extends State<StudyFinishView> {
                   ),
                   if (widget.comebacks > 0) ...[
                     const SizedBox(height: 8),
-                    Text(
-                      '中間自己回來繼續寫 ${widget.comebacks} 次，很棒！',
-                      style: text.titleLarge,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Mascot(MascotPose.thumbsUp, height: 56),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            '中間自己回來繼續寫 ${widget.comebacks} 次，很棒！',
+                            style: text.titleLarge,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
+                ],
+                if (_grewTo != null) ...[
+                  const SizedBox(height: 28),
+                  Mascot(Growth.homePose(_grewTo!), height: 110),
+                  const SizedBox(height: 8),
+                  Text(
+                    _grewTo == GrowthStage.flower ? '小豆芽開花了！' : '小豆芽長出新葉子了！',
+                    style: text.titleLarge,
+                  ),
                 ],
                 const SizedBox(height: 40),
                 FilledButton(

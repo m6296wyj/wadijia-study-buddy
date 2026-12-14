@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../mascot/mascot.dart';
 import '../parent/camera_consent.dart';
 import '../parent/parent_settings.dart';
 import '../study/study_setup_page.dart';
@@ -12,9 +13,17 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  int _finished = 0;
+
+  Future<void> _loadGrowth() async {
+    final n = await Growth.count();
+    if (mounted) setState(() => _finished = n);
+  }
+
   @override
   void initState() {
     super.initState();
+    _loadGrowth();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (await ParentSettings.cameraEnabled() == null && mounted) {
         await showCameraConsent(context);
@@ -40,13 +49,15 @@ class _HomePageState extends State<HomePage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Image.asset(
-                'assets/images/mascot.png',
-                height: 160,
-                semanticLabel: '小豆芽',
+            Center(child: Mascot(Growth.homePose(Growth.stageFor(_finished)))),
+            if (_finished > 0) ...[
+              const SizedBox(height: 8),
+              Text(
+                '已經一起寫完 $_finished 次',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium,
               ),
-            ),
+            ],
             const SizedBox(height: 16),
             Text(
               '準備寫作業囉！',
@@ -57,10 +68,13 @@ class _HomePageState extends State<HomePage> {
             FilledButton.icon(
               icon: const Icon(Icons.menu_book, size: 32),
               label: const Text('讀書小幫手'),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const StudySetupPage()),
-              ),
+              onPressed: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const StudySetupPage()),
+                );
+                _loadGrowth();
+              },
             ),
           ],
         ),
