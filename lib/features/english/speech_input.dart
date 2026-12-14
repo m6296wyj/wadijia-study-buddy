@@ -95,6 +95,8 @@ class SpeechInput {
     }
     _onFail?.call(switch (e.errorMsg) {
       'error_no_match' || 'error_speech_timeout' => '沒聽清楚，再說一次好嗎？',
+      'error_language_not_supported' ||
+      'error_language_unavailable' => '平板還沒有中文語音辨識，請家長下載「中文（台灣）」語音包，先用打字的喔',
       'error_network' || 'error_network_timeout' => '連不上語音服務，可以用打字的喔',
       _ => '沒聽清楚，再說一次好嗎？',
     });
