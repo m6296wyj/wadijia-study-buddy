@@ -12,8 +12,10 @@
 
 API：
   POST /v1/kids/topic-pack   {"text": "我想學圖書館"}
+                             或 {"audio": "<base64 WAV>", "format": "wav"}（錄音只在記憶體處理，不存檔）
     200 主題包 JSON
-    400 {"error": "too_long" | "empty" | "unsuitable"}
+    400 {"error": "too_long" | "empty" | "unsuitable" | "no_speech"}
+    501 {"error": "voice_unavailable"}（還沒設定語音理解）
     401 {"error": "unauthorized"}
     429 {"error": "daily_limit"}
     502 {"error": "busy"}
@@ -52,6 +54,7 @@ from topic_pack import ask, check  # noqa: E402
 
 TOKEN = os.environ.get("KIDS_APP_TOKEN", "")
 MAX_TEXT = 30
+MAX_BODY = 700_000  # 約 10 秒 16kHz 錄音的 base64
 DAILY_NEW = int(os.environ.get("KIDS_DAILY_NEW", "300"))  # 全站每天最多新產生幾包
 CACHE_DIR = os.environ.get("KIDS_CACHE_DIR", os.path.join(HERE, "cache"))
 # 事先審核過的主題包：同資料夾的 seed/，或專案裡的 content/topics/。
@@ -191,10 +194,16 @@ class Handler(BaseHTTPRequestHandler):
         if not TOKEN or self.headers.get("Authorization") != f"Bearer {TOKEN}":
             return self._send(401, {"error": "unauthorized"})
         try:
-            n = min(int(self.headers.get("Content-Length", 0)), 2048)
-            text = str(json.loads(self.rfile.read(n) or b"{}").get("text", "")).strip()
+            n = int(self.headers.get("Content-Length", 0))
+            if n > MAX_BODY:
+                return self._send(400, {"error": "too_long"})
+            req = json.loads(self.rfile.read(n) or b"{}")
+            text = str(req.get("text", "")).strip()
+            audio = req.get("audio")
         except (ValueError, AttributeError):
             return self._send(400, {"error": "bad_request"})
+        if audio:
+            return self._send(501, {"error": "voice_unavailable"})
         if not text:
             return self._send(400, {"error": "empty"})
         if len(text) > MAX_TEXT:

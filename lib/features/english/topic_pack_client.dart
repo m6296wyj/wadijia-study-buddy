@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import '../../core/config/app_config.dart';
 import 'topic_pack.dart';
@@ -23,7 +24,14 @@ class TopicPackClient {
   final String _base;
   final String _token;
 
-  Future<TopicPack> fetch(String text) async {
+  /// 孩子打字的主題。
+  Future<TopicPack> fetch(String text) => _post({'text': text});
+
+  /// 孩子說的話（WAV）。後端理解後產生主題包，錄音不保存。
+  Future<TopicPack> fetchVoice(Uint8List wav) =>
+      _post({'audio': base64Encode(wav), 'format': 'wav'});
+
+  Future<TopicPack> _post(Map<String, Object> payload) async {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 10);
     try {
@@ -31,7 +39,7 @@ class TopicPackClient {
       req.headers
         ..contentType = ContentType.json
         ..set(HttpHeaders.authorizationHeader, 'Bearer $_token');
-      req.add(utf8.encode(jsonEncode({'text': text})));
+      req.add(utf8.encode(jsonEncode(payload)));
       final res = await req.close().timeout(const Duration(seconds: 160));
       final body = await res.transform(utf8.decoder).join();
       final Object? data;
@@ -55,6 +63,8 @@ class TopicPackClient {
         'too_long' => '說短一點，例如「圖書館」「動物園」',
         'empty' => '先說說看你想學什麼',
         'daily_limit' => '今天學了好多新主題，明天再來吧！',
+        'no_speech' => '小幫手沒聽清楚，再說一次好嗎？',
+        'voice_unavailable' => '小幫手的耳朵還在準備中，先用打字的喔',
         _ => '小幫手現在有點忙，等一下再試試看',
       });
     } on TopicPackError {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'speech_input.dart';
+import 'voice_recorder.dart';
+import 'topic_pack.dart';
 import 'topic_pack_client.dart';
 import 'topic_pack_page.dart';
 
@@ -20,35 +21,38 @@ class _EnglishTopicPageState extends State<EnglishTopicPage> {
   final _text = TextEditingController();
   bool _loading = false;
   String? _error;
-  final _speech = SpeechInput();
+  final _voice = VoiceRecorder();
   bool _listening = false;
 
   Future<void> _talk() async {
-    if (_listening) {
-      await _speech.stop();
+    if (_loading) return;
+    if (_listening) return _finishTalk();
+    setState(() => _error = null);
+    final ok = await _voice.start(onAutoStop: _finishTalk);
+    if (!mounted) return;
+    if (!ok) {
+      setState(() => _error = '不能用麥克風，請家長在設定裡打開麥克風權限');
       return;
     }
-    setState(() {
-      _listening = true;
-      _error = null;
-    });
-    await _speech.listen(
-      onText: (text, done) {
-        if (!mounted) return;
-        setState(() {
-          _text.text = text;
-          if (done) _listening = false;
-        });
-      },
-      onFail: (message) {
-        if (mounted) {
-          setState(() {
-            _listening = false;
-            _error = message;
-          });
-        }
-      },
-    );
+    setState(() => _listening = true);
+  }
+
+  Future<void> _finishTalk() async {
+    final wav = await _voice.stop();
+    if (!mounted) return;
+    setState(() => _listening = false);
+    if (wav == null) {
+      setState(() => _error = '說太短了，按一下再說一次');
+      return;
+    }
+    await _run(() => _client.fetchVoice(wav));
+  }
+
+  @override
+  void dispose() {
+    _voice.dispose();
+    _text.dispose();
+    super.dispose();
   }
 
   static const _ideas = [
@@ -60,23 +64,20 @@ class _EnglishTopicPageState extends State<EnglishTopicPage> {
     ('🚇', '坐捷運'),
   ];
 
-  @override
-  void dispose() {
-    _speech.stop();
-    _text.dispose();
-    super.dispose();
-  }
-
   Future<void> _go(String topic) async {
     final t = topic.trim();
     if (t.isEmpty || _loading) return;
     FocusScope.of(context).unfocus();
+    await _run(() => _client.fetch(t));
+  }
+
+  Future<void> _run(Future<TopicPack> Function() load) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final pack = await _client.fetch(t);
+      final pack = await load();
       if (!mounted) return;
       setState(() => _loading = false);
       await Navigator.push(
@@ -130,7 +131,7 @@ class _EnglishTopicPageState extends State<EnglishTopicPage> {
                           vertical: 14,
                         ),
                         child: Text(
-                          _listening ? '我在聽…（說完按這裡）' : '🎤 說說看',
+                          _listening ? '我在聽…（說完按這裡）' : '🎤 按一下，說說看',
                           style: text.titleLarge,
                         ),
                       ),
@@ -139,7 +140,7 @@ class _EnglishTopicPageState extends State<EnglishTopicPage> {
                   const SizedBox(height: 8),
                   Center(
                     child: Text(
-                      _listening ? '例如：「我想學圖書館」' : '或是用打字的：',
+                      _listening ? '例如：「我想學去圖書館借書」' : '或是用打字的：',
                       style: text.bodyLarge,
                     ),
                   ),

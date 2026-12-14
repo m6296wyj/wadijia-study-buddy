@@ -7,7 +7,11 @@ class TopicPack {
     required this.words,
     required this.roles,
     required this.dialogue,
+    this.heard,
   });
+
+  /// 用說的時候，小幫手聽到的話（讓孩子確認）。
+  final String? heard;
 
   final String topicZh;
   final String topicEn;
@@ -56,6 +60,7 @@ class TopicPack {
       words: words,
       roles: roles,
       dialogue: dialogue,
+      heard: j['heard'] is String ? j['heard'] as String : null,
     );
   }
 }

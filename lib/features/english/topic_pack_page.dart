@@ -17,6 +17,10 @@ class TopicPackPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          if (pack.heard != null) ...[
+            Text('🦉 小幫手聽到你說：「${pack.heard}」', style: text.titleMedium),
+            const SizedBox(height: 12),
+          ],
           Text(pack.topicEn, style: text.headlineMedium),
           const SizedBox(height: 20),
           Text('單字', style: text.titleLarge),
