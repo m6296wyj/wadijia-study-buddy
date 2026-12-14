@@ -15,7 +15,7 @@ cd "$(dirname "$0")/.."
 
 TTS_BASE="${TTS_BASE:-http://192.168.168.66:8080/v1}"
 TTS_BASE="${TTS_BASE%/}"
-VOICE="${VOICE:-}"
+VOICE="${VOICE:-粟01}"
 SPEED="${SPEED:-0.9}"
 ARG="${1:-}"
 AUTH=()
