@@ -458,15 +458,18 @@ void main() {
     fakeAsync((async) {
       final w = build(async);
       feed(async, w, pose(24, -12), const Duration(seconds: 5));
-      expect(w.statusLabel, contains('學'));
+      expect(w.status.label, '準備中');
       feed(async, w, pose(24, -12), const Duration(seconds: 25));
-      expect(w.statusLabel, contains('寫作業'));
+      expect(w.status, const StudyStatus('寫作業中', StatusTone.good));
       feed(async, w, pose(23, 16), const Duration(seconds: 3));
-      expect(w.statusLabel, contains('抬頭'));
+      expect(w.status.tone, StatusTone.neutral); // 抬頭可能在想題目
       feed(async, w, pose(60, -12), const Duration(seconds: 3));
-      expect(w.statusLabel, contains('轉頭'));
+      expect(w.status, const StudyStatus('回來寫吧', StatusTone.warm));
       w.pause();
-      expect(w.statusLabel, contains('休息'));
+      expect(w.status.label, '休息中');
+      for (final bad in ['不專心', '分心']) {
+        expect(w.status.label, isNot(contains(bad)));
+      }
     });
   });
 }

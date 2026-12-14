@@ -24,6 +24,22 @@ enum StudyAlert {
 }
 
 /// 每張畫面判斷出的狀態。
+/// 狀態點的顏色：綠（在寫）、暖黃（輕輕提醒）、灰（中性）。
+enum StatusTone { good, warm, neutral }
+
+class StudyStatus {
+  const StudyStatus(this.label, this.tone);
+  final String label;
+  final StatusTone tone;
+
+  @override
+  bool operator ==(Object other) =>
+      other is StudyStatus && other.label == label && other.tone == tone;
+
+  @override
+  int get hashCode => Object.hash(label, tone);
+}
+
 enum _State {
   focused,
   headDown,
@@ -191,18 +207,24 @@ class StudyWatcher {
 
   _State _current = _State.unknown;
 
-  /// 小幫手此刻的判斷（顯示在畫面上，讓孩子和家長知道小幫手看到什麼）。
-  String get statusLabel {
-    if (_paused) return '☕ 休息中';
+  /// 小幫手此刻的判斷，用柔和的顏色點加 2～4 個字顯示。
+  ///
+  /// 不用紅色、不寫「不專心」這類責備的字；不確定時顯示中性狀態。
+  /// 抬頭可能是在想題目，所以也是中性。
+  StudyStatus get status {
+    if (_paused) return const StudyStatus('休息中', StatusTone.neutral);
     return switch (_current) {
-      _State.focused when _baseYaw == null => '👀 正在學你寫字的樣子',
-      _State.focused => '✏️ 寫作業中',
-      _State.headDown => '✏️ 低頭寫字中',
-      _State.headUp => '⬆️ 抬頭了',
-      _State.lookingAround => '↔️ 轉頭看旁邊',
-      _State.leftSeat => '🚶 看不到你，離開座位了？',
-      _State.sleepy => '😴 眼睛閉著',
-      _State.unknown => '❓ 還看不到你的臉',
+      _State.focused when _baseYaw == null => const StudyStatus(
+        '準備中',
+        StatusTone.neutral,
+      ),
+      _State.focused ||
+      _State.headDown => const StudyStatus('寫作業中', StatusTone.good),
+      _State.headUp => const StudyStatus('想一想', StatusTone.neutral),
+      _State.lookingAround => const StudyStatus('回來寫吧', StatusTone.warm),
+      _State.leftSeat => const StudyStatus('等你回來', StatusTone.warm),
+      _State.sleepy => const StudyStatus('累了嗎？', StatusTone.warm),
+      _State.unknown => const StudyStatus('找你中', StatusTone.neutral),
     };
   }
 
