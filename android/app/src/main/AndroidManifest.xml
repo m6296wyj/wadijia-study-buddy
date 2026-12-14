@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
     <!-- 英文小對話要連後端產生教材。 -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- 英文小對話：孩子用說的選主題。只轉成文字，不錄音存檔。 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <application
         android:label="kids_ai_learn"
         android:name="${applicationName}"
@@ -45,6 +47,9 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

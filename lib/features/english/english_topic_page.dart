@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'speech_input.dart';
 import 'topic_pack_client.dart';
 import 'topic_pack_page.dart';
 
@@ -19,6 +20,36 @@ class _EnglishTopicPageState extends State<EnglishTopicPage> {
   final _text = TextEditingController();
   bool _loading = false;
   String? _error;
+  final _speech = SpeechInput();
+  bool _listening = false;
+
+  Future<void> _talk() async {
+    if (_listening) {
+      await _speech.stop();
+      return;
+    }
+    setState(() {
+      _listening = true;
+      _error = null;
+    });
+    await _speech.listen(
+      onText: (text, done) {
+        if (!mounted) return;
+        setState(() {
+          _text.text = text;
+          if (done) _listening = false;
+        });
+      },
+      onFail: (message) {
+        if (mounted) {
+          setState(() {
+            _listening = false;
+            _error = message;
+          });
+        }
+      },
+    );
+  }
 
   static const _ideas = [
     ('📚', '圖書館'),
@@ -31,6 +62,7 @@ class _EnglishTopicPageState extends State<EnglishTopicPage> {
 
   @override
   void dispose() {
+    _speech.stop();
     _text.dispose();
     super.dispose();
   }
@@ -85,6 +117,33 @@ class _EnglishTopicPageState extends State<EnglishTopicPage> {
                 children: [
                   Text('你想學什麼地方或活動的英文？', style: text.headlineSmall),
                   const SizedBox(height: 16),
+                  Center(
+                    child: FilledButton.tonalIcon(
+                      onPressed: _talk,
+                      icon: Icon(
+                        _listening ? Icons.stop_circle : Icons.mic,
+                        size: 40,
+                      ),
+                      label: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 14,
+                        ),
+                        child: Text(
+                          _listening ? '我在聽…（說完按這裡）' : '🎤 說說看',
+                          style: text.titleLarge,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Center(
+                    child: Text(
+                      _listening ? '例如：「我想學圖書館」' : '或是用打字的：',
+                      style: text.bodyLarge,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   Row(
                     children: [
                       Expanded(
