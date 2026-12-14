@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../services/voice/voice_coach.dart';
 import 'time_blocks.dart';
-import '../focus/camera/hand_sample.dart';
 import '../focus/camera/face_reading.dart';
 import '../focus/camera/camera_face_sensor.dart';
 import 'study_watcher.dart';
@@ -29,25 +28,6 @@ class _StudySessionPageState extends State<StudySessionPage> {
   bool _starBig = false;
 
   String _status = '';
-
-  // 實驗：手腕偵測，只顯示，不影響提醒。
-  final _handMotion = HandMotion();
-  String _hand = '';
-  DateTime _lastHandLog = DateTime(0);
-
-  void _onHands(HandSample sample) {
-    final now = DateTime.now();
-    _handMotion.add(sample, now);
-    final label = _handMotion.label;
-    if (now.difference(_lastHandLog) >= const Duration(seconds: 1)) {
-      _lastHandLog = now;
-      debugPrint(
-        '[hand] $label 移動=${_handMotion.movement.toStringAsFixed(3)} '
-        '左=${sample.left} 右=${sample.right}',
-      );
-    }
-    if (label != _hand && mounted) setState(() => _hand = label);
-  }
 
   void _onSample(FaceSample sample) {
     _watcher.addSample(sample);
@@ -206,7 +186,6 @@ class _StudySessionPageState extends State<StudySessionPage> {
                                   CameraFaceSensor(
                                     showPreview: true,
                                     onSample: _onSample,
-                                    onHands: _onHands,
                                     onStatus: (ok) {
                                       if (mounted) {
                                         setState(() => _cameraOk = ok);
@@ -219,12 +198,6 @@ class _StudySessionPageState extends State<StudySessionPage> {
                                     _status,
                                     textAlign: TextAlign.center,
                                     style: text.titleSmall,
-                                  ),
-                                  // 實驗：手腕偵測。
-                                  Text(
-                                    _hand,
-                                    textAlign: TextAlign.center,
-                                    style: text.bodySmall,
                                   ),
                                 ],
                               ),
