@@ -453,4 +453,20 @@ void main() {
       expect(alerts, [StudyAlert.lookingAround]);
     });
   });
+
+  test('status label follows what the helper sees', () {
+    fakeAsync((async) {
+      final w = build(async);
+      feed(async, w, pose(24, -12), const Duration(seconds: 5));
+      expect(w.statusLabel, contains('學'));
+      feed(async, w, pose(24, -12), const Duration(seconds: 25));
+      expect(w.statusLabel, contains('寫作業'));
+      feed(async, w, pose(23, 16), const Duration(seconds: 3));
+      expect(w.statusLabel, contains('抬頭'));
+      feed(async, w, pose(60, -12), const Duration(seconds: 3));
+      expect(w.statusLabel, contains('轉頭'));
+      w.pause();
+      expect(w.statusLabel, contains('休息'));
+    });
+  });
 }

@@ -189,6 +189,23 @@ class StudyWatcher {
   /// 本次偵測的總時間。
   Duration get totalTime => _total;
 
+  _State _current = _State.unknown;
+
+  /// 小幫手此刻的判斷（顯示在畫面上，讓孩子和家長知道小幫手看到什麼）。
+  String get statusLabel {
+    if (_paused) return '☕ 休息中';
+    return switch (_current) {
+      _State.focused when _baseYaw == null => '👀 正在學你寫字的樣子',
+      _State.focused => '✏️ 寫作業中',
+      _State.headDown => '✏️ 低頭寫字中',
+      _State.headUp => '⬆️ 抬頭了',
+      _State.lookingAround => '↔️ 轉頭看旁邊',
+      _State.leftSeat => '🚶 看不到你，離開座位了？',
+      _State.sleepy => '😴 眼睛閉著',
+      _State.unknown => '❓ 還看不到你的臉',
+    };
+  }
+
   /// 推算出的寫作業時頭的左右角度；資料還不夠時是 null。
   double? get baseYaw => _baseYaw;
 
@@ -220,6 +237,7 @@ class StudyWatcher {
     _total += step;
 
     final state = _classify(sample, now);
+    _current = state;
     _learnDirection(sample, state, now);
     if (state == _State.focused || state == _State.headDown) _focused += step;
 

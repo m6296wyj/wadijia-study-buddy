@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../services/voice/voice_coach.dart';
 import 'time_blocks.dart';
+import '../focus/camera/face_reading.dart';
 import '../focus/camera/camera_face_sensor.dart';
 import 'study_watcher.dart';
 import '../../core/widgets/keep_screen_on.dart';
@@ -25,6 +26,14 @@ class _StudySessionPageState extends State<StudySessionPage> {
   /// 小幫手學會孩子寫作業的姿勢了：跳一顆星星。
   bool _learned = false;
   bool _starBig = false;
+
+  String _status = '';
+
+  void _onSample(FaceSample sample) {
+    _watcher.addSample(sample);
+    final status = _watcher.statusLabel;
+    if (status != _status && mounted) setState(() => _status = status);
+  }
 
   void _onLearned() {
     if (!mounted) return;
@@ -171,13 +180,26 @@ class _StudySessionPageState extends State<StudySessionPage> {
                             ),
                             // 鏡頭畫面一直顯示，讓孩子知道小幫手在看。
                             SizedBox(
-                              width: 120,
-                              child: CameraFaceSensor(
-                                showPreview: true,
-                                onSample: _watcher.addSample,
-                                onStatus: (ok) {
-                                  if (mounted) setState(() => _cameraOk = ok);
-                                },
+                              width: 140,
+                              child: Column(
+                                children: [
+                                  CameraFaceSensor(
+                                    showPreview: true,
+                                    onSample: _onSample,
+                                    onStatus: (ok) {
+                                      if (mounted) {
+                                        setState(() => _cameraOk = ok);
+                                      }
+                                    },
+                                  ),
+                                  const SizedBox(height: 6),
+                                  // 小幫手此刻的判斷。
+                                  Text(
+                                    _status,
+                                    textAlign: TextAlign.center,
+                                    style: text.titleSmall,
+                                  ),
+                                ],
                               ),
                             ),
                           ],
