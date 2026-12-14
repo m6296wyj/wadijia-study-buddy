@@ -73,6 +73,8 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
   int _framesThisSecond = 0;
   int _fps = 0;
   bool _lastFace = false;
+  double? _lastYaw;
+  double? _lastPitch;
   DateTime _fpsWindow = DateTime.now();
 
   void _log(String message) {
@@ -180,7 +182,9 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
     _framesThisSecond++;
     if (now.difference(_fpsWindow) >= const Duration(seconds: 1)) {
       _fps = _framesThisSecond;
-      _log('畫面 $_fps/秒 臉=$_lastFace');
+      _log(
+        '畫面 $_fps/秒 臉=$_lastFace 左右=${_lastYaw?.round()}° 上下=${_lastPitch?.round()}°',
+      );
       _framesThisSecond = 0;
       _fpsWindow = now;
       if (_showStats && mounted) setState(() {});
@@ -195,6 +199,8 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
       if (!mounted) return;
       final sample = _read(faces);
       _lastFace = sample.facePresent;
+      _lastYaw = sample.yaw;
+      _lastPitch = sample.pitch;
       widget.onSample(sample);
     } catch (_) {
       // 單張畫面失敗就跳過。
@@ -297,7 +303,7 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
                         color: Colors.black54,
                         padding: const EdgeInsets.all(4),
                         child: Text(
-                          '畫面 $_fps/秒\n臉 ${_lastFace ? '有' : '無'}',
+                          '畫面 $_fps/秒\n臉 ${_lastFace ? '有' : '無'}\n左右 ${_lastYaw?.round() ?? '-'}°',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 12,

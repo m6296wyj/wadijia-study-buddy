@@ -57,7 +57,7 @@ class _StudySessionPageState extends State<StudySessionPage> {
   }
 
   void _onAlert(StudyAlert alert) {
-    debugPrint('[study] 提醒 ${alert.name}（坐好方向 ${_watcher.baseYaw?.round()}°）');
+    debugPrint('[study] 提醒 ${alert.name}（看作業方向 ${_watcher.baseYaw?.round()}°）');
     final (id, message) = switch (alert) {
       StudyAlert.leftSeat => ('left_seat', '你去哪裡了呢？快回來吧！'),
       StudyAlert.lookingAround => ('looking_around', '我們回來專心寫作業吧！'),
@@ -116,6 +116,7 @@ class _StudySessionPageState extends State<StudySessionPage> {
     }
 
     return KeepScreenOn(
+      portrait: true,
       child: Scaffold(
         appBar: AppBar(title: const Text('讀書小幫手')),
         body: SafeArea(

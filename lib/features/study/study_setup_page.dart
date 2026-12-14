@@ -55,6 +55,7 @@ class _StudySetupPageState extends State<StudySetupPage> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return KeepScreenOn(
+      portrait: true,
       child: Scaffold(
         appBar: AppBar(title: const Text('讀書小幫手')),
         body: switch (_cameraAllowed) {
@@ -86,7 +87,7 @@ class _StudySetupPageState extends State<StudySetupPage> {
           true => ListView(
             padding: const EdgeInsets.all(24),
             children: [
-              Text('把平板立在書桌前面，\n低頭寫字時也要看得到你的臉喔！', style: text.titleLarge),
+              Text('把平板直立放在作業的前面或旁邊，\n低頭寫字時也要看得到你的臉喔！', style: text.titleLarge),
               const SizedBox(height: 16),
               Center(
                 child: SizedBox(

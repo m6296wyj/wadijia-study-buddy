@@ -57,7 +57,7 @@ void main() {
   test('looking sideways 15 seconds triggers a reminder', () {
     fakeAsync((async) {
       final w = build(async);
-      feed(async, w, writing, const Duration(seconds: 6)); // 記下坐好的方向
+      feed(async, w, writing, const Duration(seconds: 25)); // 學到看作業的方向
       feed(async, w, turned, const Duration(seconds: 13));
       expect(alerts, isEmpty);
       feed(async, w, turned, const Duration(seconds: 3));
@@ -65,20 +65,26 @@ void main() {
     });
   });
 
-  test(
-    'face missing briefly (writing) is tolerated, 30 seconds means left seat',
-    () {
-      fakeAsync((async) {
-        final w = build(async);
-        feed(async, w, gone, const Duration(seconds: 20));
-        feed(async, w, writing, const Duration(seconds: 5));
-        feed(async, w, gone, const Duration(seconds: 20));
-        expect(alerts, isEmpty);
-        feed(async, w, gone, const Duration(seconds: 12));
-        expect(alerts, [StudyAlert.leftSeat]);
-      });
-    },
-  );
+  test('face flickering in and out is tolerated', () {
+    fakeAsync((async) {
+      final w = build(async);
+      for (var i = 0; i < 12; i++) {
+        feed(async, w, gone, const Duration(seconds: 4));
+        feed(async, w, writing, const Duration(seconds: 4));
+      }
+      expect(alerts, isEmpty);
+    });
+  });
+
+  test('30 seconds without a face means left seat', () {
+    fakeAsync((async) {
+      final w = build(async);
+      feed(async, w, gone, const Duration(seconds: 28));
+      expect(alerts, isEmpty);
+      feed(async, w, gone, const Duration(seconds: 3));
+      expect(alerts, [StudyAlert.leftSeat]);
+    });
+  });
 
   test('eyes closed 10 seconds suggests stretching', () {
     fakeAsync((async) {
@@ -103,7 +109,7 @@ void main() {
   test('coming back after a reminder gets praise', () {
     fakeAsync((async) {
       final w = build(async);
-      feed(async, w, writing, const Duration(seconds: 6));
+      feed(async, w, writing, const Duration(seconds: 25));
       feed(async, w, turned, const Duration(seconds: 16));
       feed(async, w, writing, const Duration(seconds: 1));
       expect(alerts, [StudyAlert.lookingAround]);
@@ -151,6 +157,139 @@ void main() {
     fakeAsync((async) {
       final w = build(async);
       feed(async, w, turned, const Duration(seconds: 30));
+      expect(alerts, isEmpty);
+    });
+  });
+
+  test('child does not need to sit still at the start', () {
+    fakeAsync((async) {
+      final w = build(async);
+      // 一開始先東看西看 10 秒，之後才開始寫作業（平板在側邊，看作業時 yaw=50）。
+      const forward = FaceSample(
+        facePresent: true,
+        yaw: 50,
+        leftEyeOpen: 0.7,
+        rightEyeOpen: 0.7,
+      );
+      feed(async, w, turned, const Duration(seconds: 10));
+      feed(async, w, forward, const Duration(minutes: 3));
+      expect(alerts, isEmpty);
+      expect(w.baseYaw, 50);
+    });
+  });
+
+  test('moving the tablet: direction follows within the window', () {
+    fakeAsync((async) {
+      final w = build(async);
+      feed(async, w, writing, const Duration(minutes: 3)); // yaw 5
+      const moved = FaceSample(
+        facePresent: true,
+        yaw: -45,
+        leftEyeOpen: 0.7,
+        rightEyeOpen: 0.7,
+      );
+      // 平板移到另一邊：一開始會被提醒，之後方向跟上就不再提醒。
+      feed(async, w, moved, const Duration(minutes: 4));
+      expect(w.baseYaw, -45);
+      final before = alerts.length;
+      feed(async, w, moved, const Duration(minutes: 2));
+      expect(alerts.length, before);
+    });
+  });
+
+  const ahead = FaceSample(
+    facePresent: true,
+    yaw: 20,
+    pitch: 10,
+    leftEyeOpen: 0.8,
+    rightEyeOpen: 0.8,
+  );
+  FaceSample yawAt(double yaw) => FaceSample(
+    facePresent: true,
+    yaw: yaw,
+    pitch: 10,
+    leftEyeOpen: 0.8,
+    rightEyeOpen: 0.8,
+  );
+
+  test(
+    'jittery readings while looking away still count (real device data)',
+    () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, ahead, const Duration(seconds: 30));
+        // 實機數據：坐好約 20 度，轉頭時在 22～52 度之間跳動。
+        for (final y in [
+          52,
+          35,
+          22,
+          40,
+          24,
+          45,
+          38,
+          48,
+          25,
+          47,
+          36,
+          45,
+          39,
+          52,
+          26,
+          44,
+          41,
+          50,
+          23,
+          46,
+        ]) {
+          feed(async, w, yawAt(y.toDouble()), const Duration(seconds: 1));
+        }
+        expect(alerts, [StudyAlert.lookingAround]);
+      });
+    },
+  );
+
+  test('head turned so far the face disappears counts as looking around', () {
+    fakeAsync((async) {
+      final w = build(async);
+      feed(async, w, ahead, const Duration(seconds: 30));
+      feed(async, w, yawAt(55), const Duration(seconds: 1));
+      feed(async, w, gone, const Duration(seconds: 16));
+      expect(alerts, [StudyAlert.lookingAround]);
+    });
+  });
+
+  test('head down so far the face disappears is still writing', () {
+    fakeAsync((async) {
+      final w = build(async);
+      const down = FaceSample(
+        facePresent: true,
+        yaw: 20,
+        pitch: -30,
+        leftEyeOpen: 0.5,
+        rightEyeOpen: 0.5,
+      );
+      feed(async, w, ahead, const Duration(seconds: 30));
+      feed(async, w, down, const Duration(seconds: 2));
+      feed(async, w, gone, const Duration(minutes: 2));
+      expect(alerts, isEmpty);
+      expect(w.focusedTime.inSeconds, greaterThan(140));
+      // 太久（超過 3 分鐘）就當作離座。
+      feed(async, w, gone, const Duration(minutes: 2));
+      expect(alerts.first, StudyAlert.leftSeat);
+    });
+  });
+
+  test('eyelids lowered while looking down at paper is not sleepy', () {
+    fakeAsync((async) {
+      final w = build(async);
+      const reading = FaceSample(
+        facePresent: true,
+        yaw: 20,
+        pitch: -25,
+        leftEyeOpen: 0.05,
+        rightEyeOpen: 0.1,
+      );
+      feed(async, w, reading, const Duration(minutes: 1));
       expect(alerts, isEmpty);
     });
   });
