@@ -11,9 +11,13 @@ class AppConfig {
   static bool get useMockAi => apiBaseUrl.isEmpty;
 
   /// 英文小對話的後端（server/kids_api.py）。
-  static const kidsApiUrl = String.fromEnvironment('KIDS_API_URL');
+  static const kidsApiUrl = String.fromEnvironment(
+    'KIDS_API_URL',
+    defaultValue: 'https://kids.zeroegg.tw',
+  );
 
   /// 只能用來產生兒童主題包的 app 憑證（不是 AI 服務的金鑰）。
+  /// 不放進原始碼；建置時用 --dart-define=KIDS_APP_TOKEN=... 傳入。
   static const kidsAppToken = String.fromEnvironment('KIDS_APP_TOKEN');
 
   static bool get englishOnline => kidsApiUrl.isNotEmpty;
