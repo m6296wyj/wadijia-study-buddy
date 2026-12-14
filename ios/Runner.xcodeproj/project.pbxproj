@@ -686,6 +686,9 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				CODE_SIGN_STYLE = Manual;
+				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Development";
+				PROVISIONING_PROFILE_SPECIFIER = "kidsailearn Development API";
 				PRODUCT_BUNDLE_IDENTIFIER = tw.zeroegg.kidsAiLearn;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";

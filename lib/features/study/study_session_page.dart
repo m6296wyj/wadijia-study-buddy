@@ -57,6 +57,7 @@ class _StudySessionPageState extends State<StudySessionPage> {
   }
 
   void _onAlert(StudyAlert alert) {
+    debugPrint('[study] 提醒 ${alert.name}（坐好方向 ${_watcher.baseYaw?.round()}°）');
     final (id, message) = switch (alert) {
       StudyAlert.leftSeat => ('left_seat', '你去哪裡了呢？快回來吧！'),
       StudyAlert.lookingAround => ('looking_around', '我們回來專心寫作業吧！'),

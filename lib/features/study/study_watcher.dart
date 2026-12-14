@@ -23,6 +23,10 @@ enum StudyAlert {
 /// 寫字時孩子會低頭，所以「低頭」不算分心，只看：
 /// 人不在、頭轉向旁邊、眼睛閉著。
 ///
+/// 「頭轉向旁邊」以孩子坐好時的方向為準，不是以鏡頭為準：平板常放在
+/// 孩子的左邊或右邊，孩子看前方作業時，從鏡頭看頭本來就是轉的。
+/// 開始後先用前幾秒（[calibrateFor]）記下孩子平常的方向，之後看偏離多少。
+///
 /// 隱私：只收到臉部偵測的數字，不收影像；所有狀態只在記憶體裡。
 /// 門檻是起始估計，需實際試用後調整。
 class StudyWatcher {
@@ -35,6 +39,7 @@ class StudyWatcher {
     this.repeatEvery = const Duration(seconds: 45),
     this.maxRepeats = 2,
     this.backAfter = const Duration(seconds: 3),
+    this.calibrateFor = const Duration(seconds: 5),
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
@@ -49,8 +54,11 @@ class StudyWatcher {
   /// 眼睛閉著多久才提醒。
   final Duration sleepyLimit;
 
-  /// 頭左右轉超過幾度算「轉向旁邊」。
+  /// 頭左右轉超過幾度算「轉向旁邊」（相對孩子坐好時的方向）。
   final double maxYaw;
+
+  /// 開始後用多久的畫面記下孩子平常的頭部方向。
+  final Duration calibrateFor;
 
   /// 提醒後還沒回來，隔多久再提醒。
   final Duration repeatEvery;
@@ -70,6 +78,9 @@ class StudyWatcher {
   bool _alerted = false;
   int _repeats = 0;
   bool _paused = false;
+  final List<double> _calibration = [];
+  Duration _calibrated = Duration.zero;
+  double? _baseYaw;
   Duration _focused = Duration.zero;
   Duration _total = Duration.zero;
 
@@ -78,6 +89,16 @@ class StudyWatcher {
 
   /// 本次偵測的總時間。
   Duration get totalTime => _total;
+
+  /// 孩子坐好時頭的左右方向（度）；還在記錄時是 null。
+  double? get baseYaw => _baseYaw;
+
+  /// 重新記錄孩子坐好時的方向（例如移動了平板）。
+  void recalibrate() {
+    _baseYaw = null;
+    _calibration.clear();
+    _calibrated = Duration.zero;
+  }
 
   void pause() {
     _paused = true;
@@ -99,6 +120,7 @@ class StudyWatcher {
     var step = last == null ? Duration.zero : now.difference(last);
     if (step > const Duration(seconds: 1)) step = const Duration(seconds: 1);
     _total += step;
+    _learnDirection(sample, step);
 
     final kind = _classify(sample);
     if (kind == null) {
@@ -130,12 +152,28 @@ class StudyWatcher {
     }
   }
 
+  void _learnDirection(FaceSample s, Duration step) {
+    if (_baseYaw != null) return;
+    final yaw = s.yaw;
+    if (!s.facePresent || s.eyesClosed || yaw == null) return;
+    _calibration.add(yaw);
+    _calibrated += step;
+    if (_calibrated >= calibrateFor) {
+      final sorted = [..._calibration]..sort();
+      _baseYaw = sorted[sorted.length ~/ 2];
+    }
+  }
+
   /// null = 專心中。
   StudyAlert? _classify(FaceSample s) {
     if (!s.facePresent) return StudyAlert.leftSeat;
     if (s.eyesClosed) return StudyAlert.sleepy;
     final yaw = s.yaw;
-    if (yaw != null && yaw.abs() > maxYaw) return StudyAlert.lookingAround;
+    final base = _baseYaw;
+    // 還在記錄方向時不判斷東張西望。
+    if (yaw != null && base != null && (yaw - base).abs() > maxYaw) {
+      return StudyAlert.lookingAround;
+    }
     return null;
   }
 

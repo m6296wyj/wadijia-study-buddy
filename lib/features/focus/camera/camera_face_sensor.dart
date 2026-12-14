@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
@@ -74,6 +75,12 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
   bool _lastFace = false;
   DateTime _fpsWindow = DateTime.now();
 
+  void _log(String message) {
+    if (kDebugMode) {
+      debugPrint('[camera#${identityHashCode(this) % 1000}] $message');
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -111,8 +118,10 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
     if (_starting) return;
     _starting = true;
     try {
+      _log('等待鏡頭');
       await _myTurn;
       await _lastClose;
+      _log('開始開啟鏡頭');
       if (!mounted || _controller != null) return;
       final cameras = await availableCameras();
       final front = cameras.where(
@@ -130,13 +139,16 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
       );
       _controller = controller;
       await controller.initialize();
+      _log('鏡頭初始化完成');
       // 初始化期間頁面關了或切到背景：_close 已經負責釋放。
       if (!mounted || _controller != controller) return;
       await controller.startImageStream(_onImage);
+      _log('影像串流開始');
       if (!mounted) return;
       setState(() => _status = _Status.running);
       widget.onStatus?.call(true);
-    } on CameraException {
+    } on CameraException catch (e) {
+      _log('鏡頭錯誤 ${e.code} ${e.description}');
       _controller = null;
       if (mounted) setState(() => _status = _Status.unavailable);
       widget.onStatus?.call(false);
@@ -150,6 +162,7 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
     final controller = _controller;
     _controller = null;
     if (controller == null) return;
+    _log('關閉鏡頭');
     _lastClose = _lastClose.then((_) async {
       try {
         if (controller.value.isStreamingImages) {
@@ -167,6 +180,7 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
     _framesThisSecond++;
     if (now.difference(_fpsWindow) >= const Duration(seconds: 1)) {
       _fps = _framesThisSecond;
+      _log('畫面 $_fps/秒 臉=$_lastFace');
       _framesThisSecond = 0;
       _fpsWindow = now;
       if (_showStats && mounted) setState(() {});
