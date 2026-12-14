@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'nickname_voice_tile.dart';
 import 'parent_gate.dart';
 import 'parent_settings.dart';
 
@@ -50,19 +51,23 @@ Future<void> showParentSettings(BuildContext context) async {
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
         title: const Text('家長設定'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SwitchListTile(
-              title: const Text('鏡頭小幫手'),
-              value: on,
-              onChanged: (value) async {
-                await ParentSettings.setCameraEnabled(value);
-                setState(() => on = value);
-              },
-            ),
-            const Text(cameraExplanation, style: TextStyle(fontSize: 14)),
-          ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SwitchListTile(
+                title: const Text('鏡頭小幫手'),
+                value: on,
+                onChanged: (value) async {
+                  await ParentSettings.setCameraEnabled(value);
+                  setState(() => on = value);
+                },
+              ),
+              const Text(cameraExplanation, style: TextStyle(fontSize: 14)),
+              const Divider(height: 32),
+              const NicknameVoiceTile(),
+            ],
+          ),
         ),
         actions: [
           FilledButton(

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 只允許用 http 連家裡的語音主機（錄製有名字的提醒）；其他一律 https。 -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">192.168.168.66</domain>
+    </domain-config>
+</network-security-config>
