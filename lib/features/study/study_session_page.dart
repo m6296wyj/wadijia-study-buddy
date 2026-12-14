@@ -310,17 +310,23 @@ class _StudyFinishViewState extends State<StudyFinishView> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // 慶祝只有一下：星星長出來一次就停住。
+                // 慶祝只有一下：小豆芽冒出來一次就停住。
                 AnimatedScale(
                   scale: _shown ? 1 : 0.3,
                   duration: still
                       ? Duration.zero
                       : const Duration(milliseconds: 900),
                   curve: Curves.easeOutBack,
-                  child: const Text('⭐', style: TextStyle(fontSize: 96)),
+                  child: Image.asset(
+                    'assets/images/mascot.png',
+                    height: 140,
+                    semanticLabel: '小豆芽',
+                  ),
                 ),
                 const SizedBox(height: 12),
-                Text('完成了！', style: text.headlineMedium),
+                Text('寫完了！', style: text.headlineMedium),
+                const SizedBox(height: 4),
+                Text('哇底家，一直陪你', style: text.titleMedium),
                 const SizedBox(height: 16),
                 if (widget.cameraOk) ...[
                   Text(

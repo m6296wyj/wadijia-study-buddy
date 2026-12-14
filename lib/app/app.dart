@@ -9,7 +9,7 @@ class KidsAiLearnApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: '零鴨蛋陪讀',
+      title: '哇底家',
       debugShowCheckedModeBanner: false,
       theme: buildKidsTheme(),
       home: const HomePage(),

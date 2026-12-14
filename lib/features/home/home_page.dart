@@ -26,7 +26,7 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('零鴨蛋陪讀'),
+        title: const Text('哇底家'),
         actions: [
           IconButton(
             tooltip: '家長設定',
@@ -40,7 +40,19 @@ class _HomePageState extends State<HomePage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('準備寫作業囉！', style: Theme.of(context).textTheme.headlineMedium),
+            Center(
+              child: Image.asset(
+                'assets/images/mascot.png',
+                height: 160,
+                semanticLabel: '小豆芽',
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              '準備寫作業囉！',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
             const SizedBox(height: 32),
             FilledButton.icon(
               icon: const Icon(Icons.menu_book, size: 32),

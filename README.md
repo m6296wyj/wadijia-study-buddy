@@ -1,4 +1,4 @@
-# 零鴨蛋陪讀（kids_ai_learn）
+# 哇底家（kids_ai_learn）
 
 給兒童使用的讀書小幫手 App：寫紙本作業時用鏡頭陪讀，分心太久用語音提醒。Flutter 開發，支援 iOS / Android，全程離線、不存檔。
 
