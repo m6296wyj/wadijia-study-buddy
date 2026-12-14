@@ -81,8 +81,18 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
     }
   }
 
+  /// 鏡頭同一時間只能給一個畫面用。換頁時（擺放 → 讀書中）新頁面會比舊頁面
+  /// 先建立，所以新頁面要等舊頁面的鏡頭完全釋放才開，否則 iOS 上畫面會卡住。
+  static Future<void> _released = Future.value();
+
+  bool _starting = false;
+
   Future<void> _start() async {
+    if (_starting) return;
+    _starting = true;
     try {
+      await _released;
+      if (!mounted || _controller != null) return;
       final cameras = await availableCameras();
       final front = cameras.where(
         (c) => c.lensDirection == CameraLensDirection.front,
@@ -107,13 +117,26 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
       _controller = null;
       if (mounted) setState(() => _status = _Status.unavailable);
       widget.onStatus?.call(false);
+    } finally {
+      _starting = false;
     }
   }
 
   void _stop() {
     final controller = _controller;
     _controller = null;
-    controller?.dispose();
+    if (controller == null) return;
+    // 排進佇列：下一個要用鏡頭的畫面會等這裡做完。
+    _released = _released.then((_) async {
+      try {
+        if (controller.value.isStreamingImages) {
+          await controller.stopImageStream();
+        }
+      } catch (_) {}
+      try {
+        await controller.dispose();
+      } catch (_) {}
+    });
   }
 
   Future<void> _onImage(CameraImage image) async {
