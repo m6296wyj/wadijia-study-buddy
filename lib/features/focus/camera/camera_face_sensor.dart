@@ -68,6 +68,10 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
   Future<void> _lastClose = Future.value();
   bool _starting = false;
 
+  /// 啟動到一半被打斷（例如第一次跳出「允許使用相機」視窗時 app 會暫時
+  /// 離開），回來後要再開一次。
+  bool _restartPending = false;
+
   // 診斷用：長按鏡頭畫面顯示。
   bool _showStats = false;
   int _framesThisSecond = 0;
@@ -112,7 +116,11 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
         state == AppLifecycleState.hidden) {
       _close();
     } else if (state == AppLifecycleState.resumed && _controller == null) {
-      _start();
+      if (_starting) {
+        _restartPending = true;
+      } else {
+        _start();
+      }
     }
   }
 
@@ -156,6 +164,12 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
       widget.onStatus?.call(false);
     } finally {
       _starting = false;
+      if (_restartPending && mounted && _controller == null) {
+        _restartPending = false;
+        _log('啟動中被打斷，重新開啟');
+        _start();
+      }
+      _restartPending = false;
     }
   }
 
@@ -193,10 +207,16 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
     _busy = true;
     _lastRun = now;
     try {
-      final input = _toInputImage(image);
+      final camera = _camera;
+      final controller = _controller;
+      if (camera == null || controller == null) return;
+      final base = _defaultRotation(controller, camera);
+      _lastRotation = _pickRotation(base);
+      final input = _toInputImage(image, _lastRotation);
       if (input == null) return;
       final faces = await _detector.processImage(input);
       if (!mounted) return;
+      _afterDetect(faces.isNotEmpty, base);
       final sample = _read(faces);
       _lastFace = sample.facePresent;
       _lastYaw = sample.yaw;
@@ -235,30 +255,73 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
     DeviceOrientation.landscapeRight: 270,
   };
 
-  /// 依 ML Kit 官方範例，把相機畫面轉成偵測器的輸入。
-  InputImage? _toInputImage(CameraImage image) {
-    final camera = _camera;
-    final controller = _controller;
-    if (camera == null || controller == null) return null;
+  /// 送給偵測器的影像要轉幾度才是「臉朝上」。依 ML Kit 官方範例計算預設值；
+  /// 但各家平板的鏡頭裝的方向不一樣（橫放、鏡頭在長邊），算錯時臉在影像裡
+  /// 是躺著的，會一直偵測不到。所以一陣子偵測不到臉時，輪流試 4 個方向，
+  /// 找到偵測得到臉的就記住「差幾度」，之後平板轉向也照這個差值修正。
+  int _defaultRotation(CameraController controller, CameraDescription camera) {
+    final device = _orientations[controller.value.deviceOrientation] ?? 0;
+    if (Platform.isIOS) return camera.sensorOrientation;
+    return camera.lensDirection == CameraLensDirection.front
+        ? (camera.sensorOrientation + device) % 360
+        : (camera.sensorOrientation - device + 360) % 360;
+  }
 
-    InputImageRotation? rotation;
-    if (Platform.isIOS) {
-      rotation = InputImageRotationValue.fromRawValue(camera.sensorOrientation);
-    } else {
-      final device = _orientations[controller.value.deviceOrientation];
-      if (device == null) return null;
-      rotation = InputImageRotationValue.fromRawValue(
-        (camera.sensorOrientation + device) % 360,
-      );
+  int? _rotationOffset;
+  int _missStreak = 0;
+  int _probe = 0;
+  int _lastRotation = 0;
+
+  int _pickRotation(int base) {
+    final offset = _rotationOffset;
+    if (offset != null) return (base + offset) % 360;
+    // 預設方向連續偵測不到臉約 2 秒，開始輪流試其他方向。
+    if (_missStreak < 6) return base;
+    _probe = (_probe + 1) % 4;
+    return (base + _probe * 90) % 360;
+  }
+
+  void _afterDetect(bool found, int base) {
+    if (found) {
+      final offset = (_lastRotation - base + 360) % 360;
+      if (_rotationOffset != offset) {
+        _log('影像方向修正 $offset°（預設 $base°）');
+      }
+      _rotationOffset = offset;
+      _missStreak = 0;
+      return;
     }
+    _missStreak++;
+    // 記住的方向很久都偵測不到臉（可能平板轉了），重新找。
+    if (_rotationOffset != null && _missStreak >= 30) {
+      _rotationOffset = null;
+      _missStreak = 6;
+    }
+  }
+
+  /// 把相機畫面轉成偵測器的輸入。
+  InputImage? _toInputImage(CameraImage image, int rotationDegrees) {
+    final rotation = InputImageRotationValue.fromRawValue(rotationDegrees);
     if (rotation == null) return null;
 
+    if (Platform.isAndroid) {
+      final bytes = image.planes.length == 1
+          ? image.planes.first.bytes
+          : _yuv420ToNv21(image);
+      return InputImage.fromBytes(
+        bytes: bytes,
+        metadata: InputImageMetadata(
+          size: Size(image.width.toDouble(), image.height.toDouble()),
+          rotation: rotation,
+          format: InputImageFormat.nv21,
+          bytesPerRow: image.width,
+        ),
+      );
+    }
     final format = InputImageFormatValue.fromRawValue(image.format.raw);
-    final expected = Platform.isAndroid
-        ? InputImageFormat.nv21
-        : InputImageFormat.bgra8888;
-    if (format != expected || image.planes.length != 1) return null;
-
+    if (format != InputImageFormat.bgra8888 || image.planes.length != 1) {
+      return null;
+    }
     final plane = image.planes.first;
     return InputImage.fromBytes(
       bytes: plane.bytes,
@@ -270,6 +333,31 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
       ),
     );
   }
+
+  /// 有些 Android 裝置即使要求 NV21，仍給三個平面（YUV_420_888），自己轉。
+  static Uint8List _yuv420ToNv21(CameraImage image) {
+    final w = image.width, h = image.height;
+    final y = image.planes[0], u = image.planes[1], v = image.planes[2];
+    final out = Uint8List(w * h * 3 ~/ 2);
+    var i = 0;
+    for (var row = 0; row < h; row++) {
+      out.setRange(i, i + w, y.bytes, row * y.bytesPerRow);
+      i += w;
+    }
+    final uvPixel = u.bytesPerPixel ?? 1;
+    for (var row = 0; row < h ~/ 2; row++) {
+      for (var col = 0; col < w ~/ 2; col++) {
+        final vi = row * v.bytesPerRow + col * (v.bytesPerPixel ?? uvPixel);
+        final ui = row * u.bytesPerRow + col * uvPixel;
+        out[i++] = v.bytes[vi];
+        out[i++] = u.bytes[ui];
+      }
+    }
+    return out;
+  }
+
+  static bool _landscape(BuildContext context) =>
+      MediaQuery.orientationOf(context) == Orientation.landscape;
 
   @override
   Widget build(BuildContext context) {
@@ -284,15 +372,19 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
           child: ClipRRect(
             borderRadius: BorderRadius.circular(20),
             child: AspectRatio(
-              aspectRatio: 3 / 4,
+              aspectRatio: _landscape(context) ? 4 / 3 : 3 / 4,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
                   FittedBox(
                     fit: BoxFit.cover,
                     child: SizedBox(
-                      width: controller.value.previewSize?.height ?? 300,
-                      height: controller.value.previewSize?.width ?? 400,
+                      width: _landscape(context)
+                          ? controller.value.previewSize?.width ?? 400
+                          : controller.value.previewSize?.height ?? 300,
+                      height: _landscape(context)
+                          ? controller.value.previewSize?.height ?? 300
+                          : controller.value.previewSize?.width ?? 400,
                       child: CameraPreview(controller),
                     ),
                   ),

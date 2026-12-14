@@ -115,73 +115,82 @@ class _StudySessionPageState extends State<StudySessionPage> {
     }
 
     return KeepScreenOn(
-      portrait: true,
       child: Scaffold(
         appBar: AppBar(title: const Text('讀書小幫手')),
         body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _onBreak ? '休息中' : '讀書中',
-                            style: text.headlineSmall,
-                          ),
-                          const SizedBox(height: 12),
-                          TimeBlocks(
-                            total: widget.duration,
-                            left: _left,
-                            paused: _onBreak,
-                          ),
-                        ],
-                      ),
+          // 橫放時高度不夠，可以捲動；夠高時照原本排版（Spacer 撐開）。
+          child: LayoutBuilder(
+            builder: (context, box) => SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: box.maxHeight),
+                child: IntrinsicHeight(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _onBreak ? '休息中' : '讀書中',
+                                    style: text.headlineSmall,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  TimeBlocks(
+                                    total: widget.duration,
+                                    left: _left,
+                                    paused: _onBreak,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            // 鏡頭畫面一直顯示，讓孩子知道小幫手在看。
+                            SizedBox(
+                              width: 120,
+                              child: CameraFaceSensor(
+                                showPreview: true,
+                                onSample: _watcher.addSample,
+                                onStatus: (ok) {
+                                  if (mounted) setState(() => _cameraOk = ok);
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Spacer(),
+                        const Text('🦉', style: TextStyle(fontSize: 96)),
+                        Text(
+                          _cameraOk ? _owl : '鏡頭沒有開啟，小幫手看不到你',
+                          textAlign: TextAlign.center,
+                          style: text.headlineMedium,
+                        ),
+                        const Spacer(),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton.tonal(
+                                onPressed: _toggleBreak,
+                                child: Text(_onBreak ? '繼續' : '休息一下'),
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: FilledButton.tonal(
+                                onPressed: _finish,
+                                child: const Text('結束'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                    // 鏡頭畫面一直顯示，讓孩子知道小幫手在看。
-                    SizedBox(
-                      width: 120,
-                      child: CameraFaceSensor(
-                        showPreview: true,
-                        onSample: _watcher.addSample,
-                        onStatus: (ok) {
-                          if (mounted) setState(() => _cameraOk = ok);
-                        },
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-                const Spacer(),
-                const Text('🦉', style: TextStyle(fontSize: 96)),
-                Text(
-                  _cameraOk ? _owl : '鏡頭沒有開啟，小幫手看不到你',
-                  textAlign: TextAlign.center,
-                  style: text.headlineMedium,
-                ),
-                const Spacer(),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.tonal(
-                        onPressed: _toggleBreak,
-                        child: Text(_onBreak ? '繼續' : '休息一下'),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: FilledButton.tonal(
-                        onPressed: _finish,
-                        child: const Text('結束'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+              ),
             ),
           ),
         ),
