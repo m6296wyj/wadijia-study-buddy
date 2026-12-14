@@ -8,6 +8,7 @@
 
   export CLIPROXY_KEY=...  KIDS_APP_TOKEN=...
   python3 server/kids_api.py --port 8787
+或把設定寫在同資料夾的 .env（不進版控），見 .env.example。
 
 API：
   POST /v1/kids/topic-pack   {"text": "我想學圖書館"}
@@ -29,16 +30,36 @@ import time
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-sys.path.insert(0, os.path.dirname(__file__))
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _load_env_file() -> None:
+    """讀同資料夾的 .env（KEY=VALUE，不進版控）；已有的環境變數優先。"""
+    path = os.environ.get("KIDS_ENV_FILE", os.path.join(HERE, ".env"))
+    if not os.path.exists(path):
+        return
+    with open(path, encoding="utf-8-sig") as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
+_load_env_file()
+sys.path.insert(0, HERE)
 from topic_pack import ask, check  # noqa: E402
 
 TOKEN = os.environ.get("KIDS_APP_TOKEN", "")
 MAX_TEXT = 30
 DAILY_NEW = int(os.environ.get("KIDS_DAILY_NEW", "300"))  # 全站每天最多新產生幾包
-CACHE_DIR = os.environ.get(
-    "KIDS_CACHE_DIR", os.path.join(os.path.dirname(__file__), "cache")
+CACHE_DIR = os.environ.get("KIDS_CACHE_DIR", os.path.join(HERE, "cache"))
+# 事先審核過的主題包：同資料夾的 seed/，或專案裡的 content/topics/。
+SEED_DIR = os.environ.get("KIDS_SEED_DIR") or next(
+    (d for d in (os.path.join(HERE, "seed"), os.path.join(HERE, "..", "content", "topics"))
+     if os.path.isdir(d)),
+    "",
 )
-SEED_DIR = os.path.join(os.path.dirname(__file__), "..", "content", "topics")
 
 # 明顯不適合兒童的詞，先擋掉，不送出去（模型也會再判斷一次）。
 BLOCK = re.compile(
@@ -85,7 +106,7 @@ def cache_put(key: str, pack: dict) -> None:
 
 def seed() -> None:
     """把事先做好、審核過的主題包放進快取。"""
-    if not os.path.isdir(SEED_DIR):
+    if not SEED_DIR or not os.path.isdir(SEED_DIR):
         return
     for name in os.listdir(SEED_DIR):
         if name.endswith(".json"):
@@ -188,6 +209,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    # Windows 主控台預設不是 UTF-8，紀錄有中文。
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser()
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8787)
