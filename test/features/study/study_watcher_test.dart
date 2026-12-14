@@ -12,12 +12,14 @@ const writing = FaceSample(
 );
 const turned = FaceSample(
   facePresent: true,
+  pitch: -10,
   yaw: 60,
   leftEyeOpen: 0.9,
   rightEyeOpen: 0.9,
 );
 const closed = FaceSample(
   facePresent: true,
+  pitch: -10,
   yaw: 0,
   leftEyeOpen: 0.05,
   rightEyeOpen: 0.05,
@@ -155,6 +157,7 @@ void main() {
       // 轉頭看另一邊（相對坐好的方向偏了 50 度）才算東張西望。
       const other = FaceSample(
         facePresent: true,
+        pitch: -10,
         yaw: 0,
         leftEyeOpen: 0.9,
         rightEyeOpen: 0.9,
@@ -178,6 +181,7 @@ void main() {
       // 一開始先東看西看 10 秒，之後才開始寫作業（平板在側邊，看作業時 yaw=50）。
       const forward = FaceSample(
         facePresent: true,
+        pitch: -10,
         yaw: 50,
         leftEyeOpen: 0.7,
         rightEyeOpen: 0.7,
@@ -195,6 +199,7 @@ void main() {
       feed(async, w, writing, const Duration(minutes: 3)); // yaw 5
       const moved = FaceSample(
         facePresent: true,
+        pitch: -10,
         yaw: -45,
         leftEyeOpen: 0.7,
         rightEyeOpen: 0.7,
@@ -373,6 +378,53 @@ void main() {
         feed(async, w, yawAt(y.toDouble()), const Duration(seconds: 3));
       }
       expect(w.baseYaw, 42);
+    });
+  });
+
+  // 實機數據：平板在側邊，低頭寫字約 左右 24°、上下 -12°；抬頭看前方約 +11～+18°。
+  FaceSample pose(double yaw, double pitch) => FaceSample(
+    facePresent: true,
+    yaw: yaw,
+    pitch: pitch,
+    leftEyeOpen: 0.7,
+    rightEyeOpen: 0.7,
+  );
+
+  test('head down writing (device data) is focus', () {
+    fakeAsync((async) {
+      final w = build(async);
+      for (var i = 0; i < 40; i++) {
+        feed(async, w, pose(24, -12), const Duration(seconds: 2));
+        feed(async, w, pose(26, -7), const Duration(seconds: 1));
+        feed(async, w, pose(23, -15), const Duration(seconds: 1));
+      }
+      expect(alerts, isEmpty);
+      expect(w.basePitch, closeTo(-12, 3));
+    });
+  });
+
+  test('head up for a long time (device data) is a reminder', () {
+    fakeAsync((async) {
+      final w = build(async);
+      feed(async, w, pose(24, -12), const Duration(seconds: 30));
+      feed(async, w, pose(23, 15), const Duration(seconds: 18));
+      expect(alerts, isEmpty);
+      feed(async, w, pose(21, 17), const Duration(seconds: 4));
+      expect(alerts, [StudyAlert.lookingAround]);
+      feed(async, w, pose(24, -12), const Duration(seconds: 4));
+      expect(alerts.last, StudyAlert.welcomeBack);
+    });
+  });
+
+  test('looking up briefly to think is fine', () {
+    fakeAsync((async) {
+      final w = build(async);
+      feed(async, w, pose(24, -12), const Duration(seconds: 30));
+      for (var i = 0; i < 10; i++) {
+        feed(async, w, pose(23, 15), const Duration(seconds: 4));
+        feed(async, w, pose(24, -12), const Duration(seconds: 20));
+      }
+      expect(alerts, isEmpty);
     });
   });
 }

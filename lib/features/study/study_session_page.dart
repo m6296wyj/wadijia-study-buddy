@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../services/voice/voice_coach.dart';
+import 'time_blocks.dart';
 import '../focus/camera/camera_face_sensor.dart';
 import 'study_watcher.dart';
 import '../../core/widgets/keep_screen_on.dart';
@@ -81,9 +82,6 @@ class _StudySessionPageState extends State<StudySessionPage> {
     }
   }
 
-  String _format(Duration d) =>
-      '${d.inMinutes.toString().padLeft(2, '0')}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
-
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
@@ -133,15 +131,14 @@ class _StudySessionPageState extends State<StudySessionPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            _format(_left),
-                            style: const TextStyle(
-                              fontSize: 72,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          Text(
                             _onBreak ? '休息中' : '讀書中',
-                            style: text.titleLarge,
+                            style: text.headlineSmall,
+                          ),
+                          const SizedBox(height: 12),
+                          TimeBlocks(
+                            total: widget.duration,
+                            left: _left,
+                            paused: _onBreak,
                           ),
                         ],
                       ),
