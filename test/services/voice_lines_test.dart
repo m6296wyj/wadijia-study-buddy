@@ -11,6 +11,7 @@ void main() {
     for (final id in [
       'start',
       'left_seat',
+      'cant_see',
       'looking_around',
       'sleepy',
       'still_away',

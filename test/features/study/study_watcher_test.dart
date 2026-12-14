@@ -23,6 +23,14 @@ const closed = FaceSample(
   rightEyeOpen: 0.05,
 );
 const gone = FaceSample.none();
+// 坐著、頭沒有低下（臉消失時不會被當成低頭寫字）。
+const facing = FaceSample(
+  facePresent: true,
+  yaw: 5,
+  pitch: 5,
+  leftEyeOpen: 0.8,
+  rightEyeOpen: 0.8,
+);
 
 void main() {
   late List<StudyAlert> alerts;
@@ -68,9 +76,10 @@ void main() {
   test('face flickering in and out is tolerated', () {
     fakeAsync((async) {
       final w = build(async);
+      feed(async, w, writing, const Duration(seconds: 2));
       for (var i = 0; i < 12; i++) {
-        feed(async, w, gone, const Duration(seconds: 4));
-        feed(async, w, writing, const Duration(seconds: 4));
+        feed(async, w, gone, const Duration(seconds: 3));
+        feed(async, w, writing, const Duration(seconds: 5));
       }
       expect(alerts, isEmpty);
     });
@@ -79,6 +88,7 @@ void main() {
   test('30 seconds without a face means left seat', () {
     fakeAsync((async) {
       final w = build(async);
+      feed(async, w, facing, const Duration(seconds: 2));
       feed(async, w, gone, const Duration(seconds: 28));
       expect(alerts, isEmpty);
       feed(async, w, gone, const Duration(seconds: 3));
@@ -97,6 +107,7 @@ void main() {
   test('repeats at most twice, then waits quietly', () {
     fakeAsync((async) {
       final w = build(async);
+      feed(async, w, facing, const Duration(seconds: 2));
       feed(async, w, gone, const Duration(minutes: 5));
       expect(alerts, [
         StudyAlert.leftSeat,
@@ -290,6 +301,65 @@ void main() {
         rightEyeOpen: 0.1,
       );
       feed(async, w, reading, const Duration(minutes: 1));
+      expect(alerts, isEmpty);
+    });
+  });
+
+  test('face never seen: says it cannot see, not that the child left', () {
+    fakeAsync((async) {
+      final w = build(async);
+      feed(async, w, gone, const Duration(minutes: 2));
+      expect(alerts, [StudyAlert.cantSee]);
+      expect(w.focusedTime, Duration.zero);
+    });
+  });
+
+  test('many short look-aways add up (30 s within 60 s)', () {
+    fakeAsync((async) {
+      final w = build(async);
+      feed(async, w, ahead, const Duration(seconds: 30));
+      // 每次轉開 6 秒、回來 4 秒：每次都不到 15 秒門檻。
+      for (var i = 0; i < 6; i++) {
+        feed(async, w, yawAt(60), const Duration(seconds: 6));
+        feed(async, w, ahead, const Duration(seconds: 4));
+      }
+      expect(alerts.first, StudyAlert.lookingAround);
+    });
+  });
+
+  test('frequent long blinks over a minute means sleepy (PERCLOS)', () {
+    fakeAsync((async) {
+      final w = build(async);
+      const shut = FaceSample(
+        facePresent: true,
+        yaw: 20,
+        pitch: 10,
+        leftEyeOpen: 0.05,
+        rightEyeOpen: 0.05,
+      );
+      // 每 5 秒裡閉眼 2 秒：每次都不到 10 秒，但一分鐘裡閉眼 40%。
+      for (var i = 0; i < 14; i++) {
+        feed(async, w, shut, const Duration(seconds: 2));
+        feed(async, w, ahead, const Duration(seconds: 3));
+      }
+      expect(alerts, contains(StudyAlert.sleepy));
+    });
+  });
+
+  test('normal blinking is not sleepy', () {
+    fakeAsync((async) {
+      final w = build(async);
+      const blink = FaceSample(
+        facePresent: true,
+        yaw: 20,
+        pitch: 10,
+        leftEyeOpen: 0.05,
+        rightEyeOpen: 0.05,
+      );
+      for (var i = 0; i < 30; i++) {
+        feed(async, w, blink, const Duration(milliseconds: 300));
+        feed(async, w, ahead, const Duration(seconds: 4));
+      }
       expect(alerts, isEmpty);
     });
   });

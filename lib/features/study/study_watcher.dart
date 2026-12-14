@@ -18,10 +18,13 @@ enum StudyAlert {
 
   /// 提醒後回來專心了，稱讚一下。
   welcomeBack,
+
+  /// 一開始就偵測不到臉（平板擺放角度、光線）。不是孩子分心，請調整平板。
+  cantSee,
 }
 
 /// 每張畫面判斷出的狀態。
-enum _State { focused, headDown, leftSeat, lookingAround, sleepy }
+enum _State { focused, headDown, leftSeat, lookingAround, sleepy, unknown }
 
 /// 孩子寫紙本作業時，用鏡頭判斷是否分心。孩子不碰平板，所以只看鏡頭。
 ///
@@ -34,6 +37,12 @@ enum _State { focused, headDown, leftSeat, lookingAround, sleepy }
 /// 3. 頭轉太多偵測不到臉：臉消失前頭是轉開的，算東張西望，不算離座。
 /// 4. 低頭寫字偵測不到臉、或眼皮垂下看起來像閉眼：臉消失前是低頭的，
 ///    在 [headDownLimit] 內都算在寫作業；低頭時眼睛看起來閉著也不算想睡。
+/// 5. 一開始就看不到臉（擺放、光線）：先說「看不到你」，不當成離座
+///    （參考 Euro NCAP：系統無法運作時要告知，不能當成駕駛有狀況）。
+/// 6. 一下看這一下看那，每次都很短：[cumulativeWindow] 內累計轉開
+///    [cumulativeAway] 也提醒（參考 Euro NCAP 的 30 秒內累計 10 秒）。
+/// 7. 打瞌睡（一直慢慢眨眼）：[sleepyWindow] 內閉眼比例超過
+///    [sleepyRatio] 也算想睡（參考 PERCLOS：每分鐘閉眼的時間比例）。
 ///
 /// 隱私：只收到臉部偵測的數字，不收影像；所有狀態只在記憶體裡。
 /// 門檻是起始估計，需實際試用後調整。
@@ -49,6 +58,11 @@ class StudyWatcher {
     this.repeatEvery = const Duration(seconds: 45),
     this.maxRepeats = 2,
     this.backAfter = const Duration(seconds: 3),
+    this.cantSeeAfter = const Duration(seconds: 10),
+    this.cumulativeAway = const Duration(seconds: 30),
+    this.cumulativeWindow = const Duration(seconds: 60),
+    this.sleepyWindow = const Duration(seconds: 60),
+    this.sleepyRatio = 0.3,
     this.directionWindow = const Duration(minutes: 3),
     this.minDirectionData = const Duration(seconds: 20),
     DateTime Function()? now,
@@ -85,6 +99,17 @@ class StudyWatcher {
   /// 回到專心狀態多久才算真的回來（避免一閃而過）。
   final Duration backAfter;
 
+  /// 開始後多久都沒看過臉，就說「看不到你」。
+  final Duration cantSeeAfter;
+
+  /// 在 [cumulativeWindow] 內累計分心多久就提醒（短暫但頻繁的分心）。
+  final Duration cumulativeAway;
+  final Duration cumulativeWindow;
+
+  /// 在 [sleepyWindow] 內閉眼時間超過這個比例算想睡。
+  final Duration sleepyWindow;
+  final double sleepyRatio;
+
   /// 用最近多久的頭部方向推算「看作業的方向」。
   final Duration directionWindow;
 
@@ -102,6 +127,9 @@ class StudyWatcher {
   double? _baseYaw;
 
   FaceSample? _lastFace;
+  DateTime? _startedAt;
+  bool _everSeen = false;
+  bool _cantSeeSaid = false;
   final List<(DateTime, double)> _recentYaws = [];
   double? _smoothYaw;
   DateTime? _lostAt;
@@ -131,6 +159,8 @@ class StudyWatcher {
 
   void resume() {
     _paused = false;
+    _startedAt = null;
+    _everSeen = false;
     _recentYaws.clear();
     _history.clear();
     _lostAt = null;
@@ -151,9 +181,21 @@ class StudyWatcher {
     if (state == _State.focused || state == _State.headDown) _focused += step;
 
     _history.add((now, state));
-    final keep = now.subtract(leftSeatLimit * _windowFactor * 1.1);
+    var span = leftSeatLimit * _windowFactor;
+    for (final w in [cumulativeWindow, sleepyWindow]) {
+      if (w > span) span = w;
+    }
+    final keep = now.subtract(span * 1.1);
     while (_history.isNotEmpty && _history.first.$1.isBefore(keep)) {
       _history.removeAt(0);
+    }
+
+    if (state == _State.unknown) {
+      if (!_cantSeeSaid && now.difference(_startedAt!) >= cantSeeAfter) {
+        _cantSeeSaid = true;
+        onAlert(StudyAlert.cantSee);
+      }
+      return;
     }
 
     if (_alerted) {
@@ -175,9 +217,16 @@ class StudyWatcher {
         return;
       }
     }
-    // 混在一起（一下轉頭、一下不見）也算。
+    // 打瞌睡：一分鐘內閉眼的比例（PERCLOS）。
+    if (_spans(sleepyWindow, now) &&
+        _timeIn({_State.sleepy}, sleepyWindow, now) >=
+            sleepyWindow * sleepyRatio) {
+      _alert(StudyAlert.sleepy, now);
+      return;
+    }
+    // 短暫但頻繁（一下轉頭、一下不見）累計也算。
     const away = {_State.leftSeat, _State.lookingAround, _State.sleepy};
-    if (_timeIn(away, leftSeatLimit * _windowFactor, now) >= leftSeatLimit) {
+    if (_timeIn(away, cumulativeWindow, now) >= cumulativeAway) {
       _alert(StudyAlert.lookingAround, now);
     }
   }
@@ -218,7 +267,13 @@ class StudyWatcher {
     return total;
   }
 
+  /// 紀錄是否已涵蓋最近 [window]。
+  bool _spans(Duration window, DateTime now) =>
+      _history.isNotEmpty && now.difference(_history.first.$1) >= window * 0.95;
+
   _State _classify(FaceSample s, DateTime now) {
+    _startedAt ??= now;
+    if (!s.facePresent && !_everSeen) return _State.unknown;
     if (!s.facePresent) {
       // 臉不見時，看不見之前頭是什麼方向。
       if (_lostAt == null) {
@@ -233,6 +288,7 @@ class StudyWatcher {
     }
     _lostAt = null;
     _lastFace = s;
+    _everSeen = true;
     _smooth(s, now);
 
     final lookingDown = (s.pitch ?? 0) < lookingDownPitch;

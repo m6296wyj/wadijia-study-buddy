@@ -64,6 +64,7 @@ class _StudySessionPageState extends State<StudySessionPage> {
       StudyAlert.sleepy => ('sleepy', '有點累了嗎？伸個懶腰再加油！'),
       StudyAlert.stillAway => ('still_away', '小幫手還在等你喔！'),
       StudyAlert.welcomeBack => ('welcome_back', '太棒了，繼續加油！'),
+      StudyAlert.cantSee => ('cant_see', '小幫手看不到你的臉，請把平板擺好喔！'),
     };
     _coach.say(id);
     if (mounted) setState(() => _owl = message);
