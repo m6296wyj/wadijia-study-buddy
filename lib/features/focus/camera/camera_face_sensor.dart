@@ -6,6 +6,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
+import 'package:google_mlkit_pose_detection/google_mlkit_pose_detection.dart'
+    hide
+        InputImage,
+        InputImageMetadata,
+        InputImageRotation,
+        InputImageRotationValue,
+        InputImageFormat,
+        InputImageFormatValue;
+
+import 'hand_sample.dart';
 
 import 'face_reading.dart';
 
@@ -21,7 +31,12 @@ class CameraFaceSensor extends StatefulWidget {
     required this.onSample,
     this.showPreview = false,
     this.onStatus,
+    this.onHands,
   });
+
+  /// 實驗：手腕偵測（看得到手、手的位置）。給了才會跑姿勢偵測，
+  /// 每兩張畫面跑一次，耗電較高。
+  final void Function(HandSample sample)? onHands;
 
   final void Function(FaceSample sample) onSample;
 
@@ -42,6 +57,9 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
     with WidgetsBindingObserver {
   /// 每秒分析約 3 張就夠，省電。
   static const _interval = Duration(milliseconds: 333);
+
+  PoseDetector? _poseDetector;
+  int _poseTurn = 0;
 
   final _detector = FaceDetector(
     options: FaceDetectorOptions(
@@ -102,6 +120,7 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
     _close();
     final closing = _lastClose;
     _detector.close();
+    _poseDetector?.close();
     // 鏡頭完全釋放後才讓下一個畫面使用。
     closing.whenComplete(() {
       if (!_released.isCompleted) _released.complete();
@@ -222,6 +241,16 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
       _lastYaw = sample.yaw;
       _lastPitch = sample.pitch;
       widget.onSample(sample);
+
+      final onHands = widget.onHands;
+      if (onHands != null && (_poseTurn++).isEven) {
+        final pose = _poseDetector ??= PoseDetector(
+          options: PoseDetectorOptions(),
+        );
+        final poses = await pose.processImage(input);
+        if (!mounted) return;
+        onHands(HandSample.fromPoses(poses, image.width, image.height));
+      }
     } catch (_) {
       // 單張畫面失敗就跳過。
     } finally {
