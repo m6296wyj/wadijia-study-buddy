@@ -1,0 +1,83 @@
+{
+  "topic_zh": "圖書館",
+  "topic_en": "At the Library",
+  "emoji": "📚",
+  "words": [
+    {
+      "en": "library",
+      "zh": "圖書館",
+      "example": "I am at the library.",
+      "example_zh": "我在圖書館。"
+    },
+    {
+      "en": "book",
+      "zh": "書",
+      "example": "This is a book.",
+      "example_zh": "這是一本書。"
+    },
+    {
+      "en": "read",
+      "zh": "閱讀",
+      "example": "I read a book.",
+      "example_zh": "我讀一本書。"
+    },
+    {
+      "en": "sit",
+      "zh": "坐",
+      "example": "Please sit here.",
+      "example_zh": "請坐這裡。"
+    },
+    {
+      "en": "chair",
+      "zh": "椅子",
+      "example": "This chair is small.",
+      "example_zh": "這張椅子很小。"
+    }
+  ],
+  "roles": [
+    {
+      "id": "kid",
+      "en": "Kid",
+      "zh": "小朋友"
+    },
+    {
+      "id": "other",
+      "en": "Librarian",
+      "zh": "圖書館員"
+    }
+  ],
+  "dialogue": [
+    {
+      "role": "other",
+      "en": "Welcome to the library!",
+      "zh": "歡迎來到圖書館！"
+    },
+    {
+      "role": "kid",
+      "en": "I want a book, please.",
+      "zh": "我想找一本書，謝謝。"
+    },
+    {
+      "role": "other",
+      "en": "Here is a book about animals.",
+      "zh": "這裡有一本介紹動物的書。"
+    },
+    {
+      "role": "kid",
+      "en": "Can I read here?",
+      "zh": "我可以在這裡看書嗎？"
+    },
+    {
+      "role": "other",
+      "en": "Yes! Please sit on this chair.",
+      "zh": "可以！請坐這張椅子。"
+    },
+    {
+      "role": "kid",
+      "en": "Thank you! I like this book.",
+      "zh": "謝謝！我喜歡這本書。"
+    }
+  ],
+  "_model": "gpt-6.1-sol",
+  "_problems": []
+}

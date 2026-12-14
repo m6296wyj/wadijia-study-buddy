@@ -1,0 +1,83 @@
+{
+  "topic_zh": "生日派對",
+  "topic_en": "Birthday Party",
+  "emoji": "🎂",
+  "words": [
+    {
+      "en": "cake",
+      "zh": "蛋糕",
+      "example": "This cake is yummy.",
+      "example_zh": "這個蛋糕很好吃。"
+    },
+    {
+      "en": "candle",
+      "zh": "蠟燭",
+      "example": "I see a candle.",
+      "example_zh": "我看到一根蠟燭。"
+    },
+    {
+      "en": "gift",
+      "zh": "禮物",
+      "example": "This gift is for you.",
+      "example_zh": "這份禮物是送給你的。"
+    },
+    {
+      "en": "balloon",
+      "zh": "氣球",
+      "example": "The balloon is red.",
+      "example_zh": "這顆氣球是紅色的。"
+    },
+    {
+      "en": "sing",
+      "zh": "唱歌",
+      "example": "We sing a birthday song.",
+      "example_zh": "我們唱生日快樂歌。"
+    }
+  ],
+  "roles": [
+    {
+      "id": "kid",
+      "en": "Kid",
+      "zh": "小朋友"
+    },
+    {
+      "id": "other",
+      "en": "Friend",
+      "zh": "朋友"
+    }
+  ],
+  "dialogue": [
+    {
+      "role": "other",
+      "en": "Happy birthday! This gift is for you.",
+      "zh": "生日快樂！這份禮物是送給你的。"
+    },
+    {
+      "role": "kid",
+      "en": "Thank you! I love the balloon, too.",
+      "zh": "謝謝你！我也很喜歡這顆氣球。"
+    },
+    {
+      "role": "other",
+      "en": "Look! Here is your cake.",
+      "zh": "看！你的蛋糕在這裡。"
+    },
+    {
+      "role": "kid",
+      "en": "Wow! I see a candle.",
+      "zh": "哇！我看到一根蠟燭。"
+    },
+    {
+      "role": "other",
+      "en": "Let's sing a birthday song!",
+      "zh": "我們一起唱生日快樂歌吧！"
+    },
+    {
+      "role": "kid",
+      "en": "Yes! Let's sing together!",
+      "zh": "好呀！我們一起唱吧！"
+    }
+  ],
+  "_model": "gpt-6.1-sol",
+  "_problems": []
+}
