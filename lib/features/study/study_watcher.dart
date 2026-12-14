@@ -69,7 +69,7 @@ class StudyWatcher {
     this.sleepyLimit = const Duration(seconds: 10),
     this.headDownLimit = const Duration(minutes: 3),
     this.maxYaw = 15,
-    this.maxPitchUp = 15,
+    this.maxPitchUp = 10,
     this.lookingDownPitch = -15,
     this.repeatEvery = const Duration(seconds: 45),
     this.maxRepeats = 2,
@@ -107,6 +107,8 @@ class StudyWatcher {
   final double maxYaw;
 
   /// 頭比寫作業時抬高幾度算「抬頭」。
+  /// 實測：平板放前方時抬頭差約 40 度；放很側邊（側臉）時只差 13～16 度，
+  /// 低頭寫字時自然跳動約 5 度以內，所以取 10 度。
   final double maxPitchUp;
 
   /// 臉消失前頭的上下角度低於這個值，算低頭寫字（ML Kit：負值是低頭）。

@@ -21,6 +21,13 @@ class _StudySetupPageState extends State<StudySetupPage> {
   DateTime _lastSeen = DateTime.fromMillisecondsSinceEpoch(0);
   int _minutes = 25;
 
+  /// 最近幾秒頭的左右角度（相對鏡頭），用來判斷平板是不是放太側邊。
+  final List<double> _yaws = [];
+  bool _tooSide = false;
+
+  /// 超過這個角度，側臉的偵測數值會被壓縮，抬頭、轉頭都比較難判斷。
+  static const _sideLimit = 35.0;
+
   @override
   void initState() {
     super.initState();
@@ -48,7 +55,20 @@ class _StudySetupPageState extends State<StudySetupPage> {
     if (sample.facePresent) _lastSeen = now;
     // 最近 2 秒內看得到臉就算擺好了。
     final seen = now.difference(_lastSeen) < const Duration(seconds: 2);
-    if (seen != _seen && mounted) setState(() => _seen = seen);
+    final yaw = sample.yaw;
+    if (sample.facePresent && yaw != null) {
+      _yaws.add(yaw);
+      if (_yaws.length > 9) _yaws.removeAt(0); // 約 3 秒
+    }
+    final sorted = [..._yaws]..sort();
+    final tooSide =
+        sorted.isNotEmpty && sorted[sorted.length ~/ 2].abs() > _sideLimit;
+    if ((seen != _seen || tooSide != _tooSide) && mounted) {
+      setState(() {
+        _seen = seen;
+        _tooSide = tooSide;
+      });
+    }
   }
 
   @override
@@ -102,15 +122,23 @@ class _StudySetupPageState extends State<StudySetupPage> {
               ),
               const SizedBox(height: 12),
               Text(
-                _seen ? '✅ 看得到你了！' : '❌ 還看不到你，調整一下平板的位置',
+                !_seen
+                    ? '❌ 還看不到你，調整一下平板的位置'
+                    : _tooSide
+                    ? '⚠️ 平板有點太側邊了，往你前面移一點會更準'
+                    : '✅ 位置很好！',
                 textAlign: TextAlign.center,
                 style: text.titleLarge?.copyWith(
-                  color: _seen ? Colors.green : Colors.red,
+                  color: !_seen
+                      ? Colors.red
+                      : _tooSide
+                      ? Colors.orange.shade800
+                      : Colors.green,
                 ),
               ),
               const SizedBox(height: 8),
               const Text(
-                '小技巧：先低頭寫幾個字，看看是不是還有 ✅',
+                '小技巧：先低頭寫幾個字，看看是不是還是 ✅',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 16),
               ),

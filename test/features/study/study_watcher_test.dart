@@ -438,4 +438,19 @@ void main() {
       expect(alerts, contains(StudyAlert.lookingAround));
     });
   });
+
+  test('tablet far to the side (Xiaomi data): looking up is still caught', () {
+    fakeAsync((async) {
+      final w = build(async);
+      for (var i = 0; i < 10; i++) {
+        feed(async, w, pose(-54, 1), const Duration(seconds: 2));
+        feed(async, w, pose(-52, 4), const Duration(seconds: 1));
+      }
+      expect(alerts, isEmpty);
+      for (final p in [15, 14, 17, 16, 14, 15, 16, 17, 15, 14, 16, 15]) {
+        feed(async, w, pose(-47, p.toDouble()), const Duration(seconds: 2));
+      }
+      expect(alerts, [StudyAlert.lookingAround]);
+    });
+  });
 }
