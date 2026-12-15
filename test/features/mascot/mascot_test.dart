@@ -11,17 +11,6 @@ void main() {
     }
   });
 
-  test('study status labels map to matching poses', () {
-    expect(poseForStatus('寫作業中'), MascotPose.writing);
-    expect(poseForStatus('想一想'), MascotPose.thinking);
-    expect(poseForStatus('休息中'), MascotPose.rest);
-    expect(poseForStatus('回來寫吧'), MascotPose.waiting);
-    expect(poseForStatus('等你回來'), MascotPose.waiting);
-    expect(poseForStatus('累了嗎？'), MascotPose.sleepy);
-    expect(poseForStatus('準備中'), MascotPose.peek);
-    expect(poseForStatus('找你中'), MascotPose.peek);
-  });
-
   test('sprout grows with finished sessions', () {
     expect(Growth.stageFor(0), GrowthStage.sprout);
     expect(Growth.stageFor(Growth.leavesAt - 1), GrowthStage.sprout);

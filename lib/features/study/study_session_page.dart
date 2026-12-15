@@ -166,16 +166,8 @@ class _StudySessionPageState extends State<StudySessionPage> {
                                 paused: _onBreak,
                                 size: ring,
                               ),
-                              const SizedBox(height: 20),
-                              // 小豆芽小小的、淡淡的，跟著狀態換動作，不做動畫。
-                              Opacity(
-                                opacity: 0.6,
-                                child: Mascot(
-                                  poseForStatus(status.label),
-                                  height: 110,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
+                              // 讀書中不放角色圖：畫面越安靜越不會分心。
+                              const SizedBox(height: 28),
                               StatusDot(status: status),
                               const SizedBox(height: 12),
                               _LearnedNote(visible: _showLearned),

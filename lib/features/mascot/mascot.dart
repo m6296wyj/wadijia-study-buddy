@@ -2,14 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 小豆芽的各種動作。圖檔在 assets/images/mascot/。
+/// 只用在首頁和結束畫面；讀書中的畫面不放角色，免得孩子分心。
 enum MascotPose {
-  peek,
   wave,
-  writing,
-  thinking,
-  rest,
-  waiting,
-  sleepy,
   cheer,
   thumbsUp,
   leaves,
@@ -21,16 +16,6 @@ enum MascotPose {
         _ => name,
       }}.png';
 }
-
-/// 讀書中的狀態文字對應到小豆芽的動作。
-MascotPose poseForStatus(String label) => switch (label) {
-  '寫作業中' => MascotPose.writing,
-  '想一想' => MascotPose.thinking,
-  '休息中' => MascotPose.rest,
-  '回來寫吧' || '等你回來' => MascotPose.waiting,
-  '累了嗎？' => MascotPose.sleepy,
-  _ => MascotPose.peek,
-};
 
 /// 小豆芽長大的階段：寫完的次數越多，豆芽長得越大。
 enum GrowthStage { sprout, leaves, flower }
