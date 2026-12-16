@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../mascot/mascot.dart';
-import '../ocean/ocean_page.dart';
 import '../../app/theme.dart';
 import '../../core/widgets/keep_screen_on.dart';
 import '../../services/voice/voice_coach.dart';
@@ -369,21 +368,8 @@ class _StudyFinishViewState extends State<StudyFinishView> {
                   ),
                 ],
                 const SizedBox(height: 40),
-                FilledButton.icon(
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const OceanPage()),
-                  ),
-                  icon: const Text('🐠', style: TextStyle(fontSize: 26)),
-                  label: const Text('去海底餵魚'),
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton(
+                FilledButton(
                   onPressed: () => Navigator.pop(context),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(64, 56),
-                    textStyle: const TextStyle(fontSize: 20),
-                  ),
                   child: const Text('回首頁'),
                 ),
               ],
