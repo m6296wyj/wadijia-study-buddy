@@ -1,0 +1,56 @@
+{
+  "A_軟陶黏土": {
+    "file": "A_軟陶黏土.png",
+    "id": "A_軟陶黏土",
+    "model": "gpt-image-2.5-flare",
+    "prompt": "Character design sheet for a children's app underwater world, chibi kawaii style made of soft matte clay / plasticine, handmade claymation look with subtle fingerprint texture. Show on one sheet: a round chubby clownfish with huge sparkly eyes and a tiny smile, a round yellow tang, a small purple fish, a baby sea turtle, a pink jellyfish, plus little rounded corals, a jelly-like sea anemone and a starfish. Big head, round body, short stubby fins, 1:1 head-body ratio. Soft pastel palette with warm cream background (#F6EFE2), gentle soft lighting, friendly and calm, not scary. No text, no letters.",
+    "remote": "dd60ad71b83e4914ab00c0286026f1f4.png",
+    "status": "done",
+    "ts": "2026-12-16 18:18:56"
+  },
+  "A_軟陶黏土-2": {
+    "file": "A_軟陶黏土-2.png",
+    "id": "A_軟陶黏土-2",
+    "model": "gpt-image-2.5-flare",
+    "prompt": "Character design sheet for a children's app underwater world, chibi kawaii style made of soft matte clay / plasticine, handmade claymation look with subtle fingerprint texture. Show on one sheet: a round chubby clownfish with huge sparkly eyes and a tiny smile, a round yellow tang, a small purple fish, a baby sea turtle, a pink jellyfish, plus little rounded corals, a jelly-like sea anemone and a starfish. Big head, round body, short stubby fins, 1:1 head-body ratio. Soft pastel palette with warm cream background (#F6EFE2), gentle soft lighting, friendly and calm, not scary. No text, no letters.",
+    "remote": "109c43d86ace42568d5ce9f28eeda5b1.png",
+    "status": "done",
+    "ts": "2026-12-16 18:18:50"
+  },
+  "B_扁平卡通": {
+    "file": "B_扁平卡通.png",
+    "id": "B_扁平卡通",
+    "model": "gpt-image-2.5-flare",
+    "prompt": "Character design sheet for a children's app underwater world, chibi kawaii 3D toon-shaded style like a cel-shaded game, 2-3 tone flat shading with soft dark outline. Show on one sheet: a round chubby clownfish with huge sparkly eyes and a tiny smile, a round yellow tang, a small purple fish, a baby sea turtle, a pink jellyfish, plus little rounded bubbly corals, a soft sea anemone and a starfish. Big head, round body, short stubby fins, 1:1 head-body ratio. Soft pastel palette with warm cream background (#F6EFE2), friendly and calm, not scary. No text, no letters.",
+    "remote": "5234dbc781624712971392ab5fa4e570.png",
+    "status": "done",
+    "ts": "2026-12-16 18:18:45"
+  },
+  "B_扁平卡通-2": {
+    "file": "B_扁平卡通-2.png",
+    "id": "B_扁平卡通-2",
+    "model": "gpt-image-2.5-flare",
+    "prompt": "Character design sheet for a children's app underwater world, chibi kawaii 3D toon-shaded style like a cel-shaded game, 2-3 tone flat shading with soft dark outline. Show on one sheet: a round chubby clownfish with huge sparkly eyes and a tiny smile, a round yellow tang, a small purple fish, a baby sea turtle, a pink jellyfish, plus little rounded bubbly corals, a soft sea anemone and a starfish. Big head, round body, short stubby fins, 1:1 head-body ratio. Soft pastel palette with warm cream background (#F6EFE2), friendly and calm, not scary. No text, no letters.",
+    "remote": "55f47fe9f8bb4f25af473be379503c6d.png",
+    "status": "done",
+    "ts": "2026-12-16 18:19:29"
+  },
+  "C_圓潤玩具": {
+    "file": "C_圓潤玩具.png",
+    "id": "C_圓潤玩具",
+    "model": "gpt-image-2.5-flare",
+    "prompt": "Character design sheet for a children's app underwater world, chibi kawaii style like smooth glossy vinyl designer toys / soft plush toys, rounded 3D render with soft studio lighting and gentle subsurface glow. Show on one sheet: a round chubby clownfish with huge sparkly eyes and a tiny smile, a round yellow tang, a small purple fish, a baby sea turtle, a pink jellyfish, plus little rounded corals, a soft sea anemone and a starfish. Big head, round body, short stubby fins, 1:1 head-body ratio. Soft pastel palette with warm cream background (#F6EFE2), friendly and calm, not scary. No text, no letters.",
+    "remote": "997a064a510541c9a6bef0dd786b3028.png",
+    "status": "done",
+    "ts": "2026-12-16 18:19:24"
+  },
+  "C_圓潤玩具-2": {
+    "file": "C_圓潤玩具-2.png",
+    "id": "C_圓潤玩具-2",
+    "model": "gpt-image-2.5-flare",
+    "prompt": "Character design sheet for a children's app underwater world, chibi kawaii style like smooth glossy vinyl designer toys / soft plush toys, rounded 3D render with soft studio lighting and gentle subsurface glow. Show on one sheet: a round chubby clownfish with huge sparkly eyes and a tiny smile, a round yellow tang, a small purple fish, a baby sea turtle, a pink jellyfish, plus little rounded corals, a soft sea anemone and a starfish. Big head, round body, short stubby fins, 1:1 head-body ratio. Soft pastel palette with warm cream background (#F6EFE2), friendly and calm, not scary. No text, no letters.",
+    "remote": "c1b74d8dee414397b40a1daf7c765372.png",
+    "status": "done",
+    "ts": "2026-12-16 18:19:39"
+  }
+}

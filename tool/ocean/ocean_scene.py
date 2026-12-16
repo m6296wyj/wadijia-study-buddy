@@ -260,28 +260,86 @@ for i in range(18):
     s.data.materials.append(weed_m)
 
 
-# ---------- 魚：用程式長出來的圓潤造型 ----------
-def fish_mesh(name):
-    """頭朝 +X，原點在身體前段。身體是壓扁的水滴形，加尾鰭、背鰭、胸鰭。"""
+# ---------- 魚：程式產生的精修造型（流線身體、半透明魚鰭、鱗片、漸層、大眼睛） ----------
+def _profile(t):
+    """t: 0 尾柄 .. 1 吻端。回傳 0..1 的身體粗細。"""
+    if t >= 0.62:
+        u = (t - 0.62) / 0.38
+        return max(0.0, math.sqrt(max(0.0, 1 - u ** 2.2)))
+    return 0.16 + 0.84 * math.sin(t / 0.62 * math.pi / 2) ** 1.3
+
+
+def _fan(bm, mat_i, root, pts):
+    """從 root 往外的一片扇形鰭，pts 是外緣點。"""
+    rv = bm.verts.new(root)
+    ov = [bm.verts.new(p) for p in pts]
+    for a, b in zip(ov, ov[1:]):
+        f = bm.faces.new((rv, a, b))
+        f.material_index = mat_i
+
+
+def _strip(bm, mat_i, base, tip):
+    """沿著身體的一條鰭：base 是貼著身體的點，tip 是外緣點。"""
+    bv = [bm.verts.new(p) for p in base]
+    tv = [bm.verts.new(p) for p in tip]
+    for i in range(len(bv) - 1):
+        f = bm.faces.new((bv[i], bv[i + 1], tv[i + 1], tv[i]))
+        f.material_index = mat_i
+
+
+def fish_mesh(name, H=0.42, W=0.17, tail_fork=0.35, dorsal=0.22):
+    """頭朝 +X，長度約 1.4。材質：0 身體、1 魚鰭、2 尾鰭。"""
     bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=40, v_segments=24, radius=0.5)
-    for v in bm.verts:
-        x = v.co.x  # -0.5..0.5
-        t = (x + 0.5)  # 0 尾 .. 1 頭
-        k = 0.35 + 0.65 * math.sin(min(1.0, t * 1.15) * math.pi * 0.62)
-        v.co.y *= 0.42 * k
-        v.co.z *= 0.95 * k
-        v.co.x *= 1.25
-    # 尾鰭
-    tail = [Vector((-0.55, 0, 0)), Vector((-0.95, 0, 0.38)), Vector((-0.86, 0, 0)), Vector((-0.95, 0, -0.38))]
-    tv = [bm.verts.new(p) for p in tail]
-    bm.faces.new(tv)
+    NX, NR = 56, 36
+    rings = []
+    for i in range(NX + 1):
+        t = i / NX
+        x = (t - 0.5) * 1.25
+        f = _profile(t)
+        zc = 0.04 * math.sin(t * math.pi)  # 背部微拱
+        ring = []
+        if f < 1e-3:
+            ring = [bm.verts.new((x, 0, zc))]
+        else:
+            for j in range(NR):
+                a = 2 * math.pi * j / NR
+                z = math.cos(a) * H * f
+                # 腹部比背部圓一點
+                z *= 0.92 if z < 0 else 1.0
+                ring.append(bm.verts.new((x, math.sin(a) * W * f, zc + z)))
+        rings.append(ring)
+    for r0, r1 in zip(rings, rings[1:]):
+        if len(r1) == 1:
+            for j in range(NR):
+                bm.faces.new((r0[j], r0[(j + 1) % NR], r1[0]))
+        else:
+            for j in range(NR):
+                bm.faces.new((r0[j], r0[(j + 1) % NR], r1[(j + 1) % NR], r1[j]))
+    bm.faces.new(list(reversed(rings[0])))
+
+    xt = -0.625  # 尾柄
+    ht = H * _profile(0.0)
+    # 尾鰭：分岔的扇形
+    pts = []
+    for k in range(25):
+        th = math.radians(-55 + 110 * k / 24)
+        r = 0.42 * (1 - tail_fork + tail_fork * (abs(th) / math.radians(55)) ** 1.6)
+        pts.append((xt - math.cos(th) * r, 0, math.sin(th) * r * 1.05))
+    _fan(bm, 2, (xt + 0.03, 0, 0), pts)
+
+    def top(t):
+        return 0.04 * math.sin(t * math.pi) + H * _profile(t) * 0.97
+
     # 背鰭
-    dv = [bm.verts.new(p) for p in (Vector((0.15, 0, 0.42)), Vector((-0.1, 0, 0.62)), Vector((-0.35, 0, 0.3)))]
-    bm.faces.new(dv)
-    # 下鰭
-    av = [bm.verts.new(p) for p in (Vector((-0.1, 0, -0.38)), Vector((-0.3, 0, -0.52)), Vector((-0.42, 0, -0.25)))]
-    bm.faces.new(av)
+    ts = [0.22 + 0.4 * k / 16 for k in range(17)]
+    base = [((t - 0.5) * 1.25, 0, top(t)) for t in ts]
+    tip = [((t - 0.5) * 1.25 - 0.06, 0, top(t) + dorsal * math.sin((t - 0.22) / 0.4 * math.pi) ** 0.7) for t in ts]
+    _strip(bm, 1, base, tip)
+    # 臀鰭
+    ts = [0.15 + 0.25 * k / 10 for k in range(11)]
+    base = [((t - 0.5) * 1.25, 0, -H * _profile(t) * 0.88) for t in ts]
+    tip = [((t - 0.5) * 1.25 - 0.05, 0, -H * _profile(t) * 0.88 - 0.13 * math.sin((t - 0.15) / 0.25 * math.pi)) for t in ts]
+    _strip(bm, 1, base, tip)
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
@@ -290,17 +348,17 @@ def fish_mesh(name):
     return me
 
 
-def fish_material(name, stops, rough=0.35):
-    """沿著身體前後（Generated X）上色：stops = [(位置, (r,g,b)), ...]，階梯式色帶。"""
+def skin_material(name, stops, back=0.65, belly=1.25, rough=0.3, metal=0.0):
+    """沿身體前後上色（色帶），再加背深腹淺、細小鱗片凹凸和一層亮面。"""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     n, l = m.node_tree.nodes, m.node_tree.links
     b = n["Principled BSDF"]
     b.inputs["Roughness"].default_value = rough
-    if "Coat Weight" in b.inputs:
-        b.inputs["Coat Weight"].default_value = 0.6
-    if "Subsurface Weight" in b.inputs:
-        b.inputs["Subsurface Weight"].default_value = 0.15
+    b.inputs["Metallic"].default_value = metal
+    for k, v in (("Coat Weight", 0.7), ("Coat Roughness", 0.08), ("Subsurface Weight", 0.12), ("Sheen Weight", 0.2)):
+        if k in b.inputs:
+            b.inputs[k].default_value = v
     tc = n.new("ShaderNodeTexCoord")
     sep = n.new("ShaderNodeSeparateXYZ")
     ramp = n.new("ShaderNodeValToRGB")
@@ -313,26 +371,102 @@ def fish_material(name, stops, rough=0.35):
         e.color = (*col, 1)
     l.new(tc.outputs["Generated"], sep.inputs["Vector"])
     l.new(sep.outputs["X"], ramp.inputs["Fac"])
-    l.new(ramp.outputs["Color"], b.inputs["Base Color"])
+    # 背深腹淺
+    shade = n.new("ShaderNodeMapRange")
+    shade.inputs["From Min"].default_value = 0.0
+    shade.inputs["From Max"].default_value = 1.0
+    shade.inputs["To Min"].default_value = belly
+    shade.inputs["To Max"].default_value = back
+    l.new(sep.outputs["Z"], shade.inputs["Value"])
+    mul = n.new("ShaderNodeMix")
+    mul.data_type = "RGBA"
+    mul.blend_type = "MULTIPLY"
+    mul.inputs["Factor"].default_value = 1.0
+    l.new(ramp.outputs["Color"], mul.inputs[6])
+    l.new(shade.outputs["Result"], mul.inputs[7])
+    l.new(mul.outputs[2], b.inputs["Base Color"])
+    # 鱗片
+    sv = n.new("ShaderNodeTexVoronoi")
+    sv.inputs["Scale"].default_value = 70.0
+    bump = n.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.12
+    bump.inputs["Distance"].default_value = 0.01
+    l.new(tc.outputs["Object"], sv.inputs["Vector"])
+    l.new(sv.outputs["Distance"], bump.inputs["Height"])
+    l.new(bump.outputs["Normal"], b.inputs["Normal"])
     return m
 
 
-eye_m = mat("Eye", (0.01, 0.01, 0.01), rough=0.05, coat=1.0)
-eye_w = mat("EyeWhite", (0.95, 0.95, 0.95), rough=0.2)
+def fin_material(name, color, edge=None, alpha=0.9):
+    """半透明魚鰭，有一條條鰭條的紋路，邊緣可加深色。"""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    n, l = m.node_tree.nodes, m.node_tree.links
+    b = n["Principled BSDF"]
+    b.inputs["Roughness"].default_value = 0.35
+    if "Subsurface Weight" in b.inputs:
+        b.inputs["Subsurface Weight"].default_value = 0.3
+    if hasattr(m, "surface_render_method"):
+        m.surface_render_method = "BLENDED"
+    tc = n.new("ShaderNodeTexCoord")
+    wave = n.new("ShaderNodeTexWave")
+    wave.wave_type = "RINGS"
+    wave.inputs["Scale"].default_value = 9.0
+    wave.inputs["Distortion"].default_value = 0.6
+    l.new(tc.outputs["Object"], wave.inputs["Vector"])
+    mix = n.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    mix.inputs[6].default_value = (*color, 1)
+    mix.inputs[7].default_value = (*(edge or tuple(c * 0.6 for c in color)), 1)
+    soft = n.new("ShaderNodeMath")
+    soft.operation = "MULTIPLY"
+    soft.inputs[1].default_value = 0.28  # 鰭條紋路淡淡的就好
+    l.new(wave.outputs["Fac"], soft.inputs[0])
+    l.new(soft.outputs[0], mix.inputs["Factor"])
+    l.new(mix.outputs[2], b.inputs["Base Color"])
+    # 光透過薄薄的鰭會微微發亮
+    l.new(mix.outputs[2], b.inputs["Emission Color"])
+    b.inputs["Emission Strength"].default_value = 0.45
+    b.inputs["Alpha"].default_value = alpha
+    return m
 
-ORANGE, WHITE, BLACK = (1.0, 0.33, 0.04), (0.97, 0.97, 0.95), (0.03, 0.03, 0.03)
-BLUE, YELLOW = (0.05, 0.22, 0.85), (1.0, 0.78, 0.05)
+
+EYE_W = mat("EyeWhite", (0.95, 0.95, 0.93), rough=0.15, coat=1.0)
+EYE_P = mat("EyePupil", (0.005, 0.005, 0.01), rough=0.05, coat=1.0)
+EYE_H = mat("EyeHi", (1, 1, 1), emit=(1, 1, 1), emit_strength=6.0)
+
+ORANGE, WHITE, BLACK = (1.0, 0.36, 0.05), (0.98, 0.98, 0.96), (0.02, 0.02, 0.02)
+BLUE, YELLOW = (0.04, 0.2, 0.9), (1.0, 0.78, 0.04)
+# 色帶從尾（0）到頭（1）
 SPECIES = {
-    "clown": [(0.0, BLACK), (0.06, ORANGE), (0.22, WHITE), (0.3, ORANGE), (0.5, WHITE), (0.58, ORANGE), (0.76, WHITE), (0.83, ORANGE)],
-    "tang": [(0.0, YELLOW), (0.14, YELLOW), (0.2, BLUE), (0.7, BLUE), (0.85, (0.08, 0.3, 0.95))],
-    "yellow": [(0.0, YELLOW), (1.0, (1.0, 0.86, 0.25))],
-    "small": [(0.0, (0.15, 0.55, 0.95)), (0.6, (0.6, 0.9, 1.0)), (1.0, (0.85, 0.97, 1.0))],
+    "clown": dict(
+        skin=[(0.0, ORANGE), (0.19, ORANGE), (0.205, BLACK), (0.22, WHITE), (0.3, WHITE), (0.315, BLACK), (0.33, ORANGE),
+              (0.47, ORANGE), (0.485, BLACK), (0.5, WHITE), (0.6, WHITE), (0.615, BLACK), (0.63, ORANGE),
+              (0.76, ORANGE), (0.775, BLACK), (0.79, WHITE), (0.84, WHITE), (0.855, BLACK), (0.87, ORANGE)],
+        fin=(1.0, 0.42, 0.08), fin_edge=BLACK, tail=(1.0, 0.42, 0.08), H=0.4, W=0.2, fork=0.05, dorsal=0.2),
+    "tang": dict(
+        skin=[(0.0, BLUE), (0.5, BLUE), (0.75, (0.06, 0.28, 0.95)), (1.0, (0.1, 0.35, 0.98))],
+        fin=(0.05, 0.15, 0.6), fin_edge=BLACK, tail=YELLOW, H=0.48, W=0.14, fork=0.25, dorsal=0.18),
+    "yellow": dict(
+        skin=[(0.0, YELLOW), (1.0, (1.0, 0.86, 0.2))],
+        fin=(1.0, 0.82, 0.15), fin_edge=(1.0, 0.95, 0.6), tail=(1.0, 0.85, 0.2), H=0.55, W=0.12, fork=0.1, dorsal=0.3),
+    "small": dict(
+        skin=[(0.0, (0.25, 0.55, 0.9)), (0.5, (0.55, 0.8, 0.98)), (1.0, (0.75, 0.9, 1.0))],
+        fin=(0.6, 0.85, 1.0), fin_edge=(0.85, 0.95, 1.0), tail=(0.5, 0.8, 1.0), H=0.3, W=0.13, fork=0.45, dorsal=0.12,
+        metal=0.55, back=0.55, belly=1.35),
 }
+_CACHE = {}
 
 
 def make_fish(name, species, size, phase, speed=6.0):
-    o = link_obj(name, fish_mesh(name))
-    o.data.materials.append(fish_material(name + "M", SPECIES[species]))
+    sp = SPECIES[species]
+    if species not in _CACHE:
+        me = fish_mesh(species, H=sp["H"], W=sp["W"], tail_fork=sp["fork"], dorsal=sp["dorsal"])
+        me.materials.append(skin_material(species + "Skin", sp["skin"], back=sp.get("back", 0.65), belly=sp.get("belly", 1.25), metal=sp.get("metal", 0.0)))
+        me.materials.append(fin_material(species + "Fin", sp["fin"], sp["fin_edge"]))
+        me.materials.append(fin_material(species + "Tail", sp["tail"], sp["fin_edge"], alpha=0.95))
+        _CACHE[species] = me
+    o = link_obj(name, _CACHE[species])
     o.scale = (size, size, size)
     o.rotation_mode = "XYZ"
     sw = o.modifiers.new("swim", "SIMPLE_DEFORM")
@@ -341,16 +475,30 @@ def make_fish(name, species, size, phase, speed=6.0):
     fc = sw.driver_add("angle")
     fc.driver.type = "SCRIPTED"
     fc.driver.expression = f"0.45*sin(frame/{speed:.2f}+{phase:.2f})"
-    for side in (1, -1):
-        e = link_obj(name + f"eye{side}", bpy.data.meshes.new(name + f"eye{side}"))
-        bm = bmesh.new()
-        bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.075)
-        bm.to_mesh(e.data)
-        bm.free()
-        e.data.materials.append(eye_m)
-        e.parent = o
-        e.location = (0.38, 0.145 * side, 0.08)
-        smooth(e)
+    # 大眼睛：白眼球 + 黑瞳孔 + 小亮點
+    t = 0.85
+    ex = (t - 0.5) * 1.25
+    ey = sp["W"] * _profile(t) * 0.92
+    ez = 0.04 * math.sin(t * math.pi) + sp["H"] * _profile(t) * 0.25
+    for s in (1, -1):
+        for part, r, off, m in (("w", 0.085, 0.0, EYE_W), ("p", 0.058, 0.035, EYE_P), ("h", 0.018, 0.085, EYE_H)):
+            key = f"eye_{part}"
+            if key not in _CACHE:
+                me = bpy.data.meshes.new(key)
+                bm = bmesh.new()
+                bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=12, radius=1)
+                bm.to_mesh(me)
+                bm.free()
+                for p in me.polygons:
+                    p.use_smooth = True
+                me.materials.append(m)
+                _CACHE[key] = me
+            e = link_obj(f"{name}_{part}{s}", _CACHE[key])
+            e.parent = o
+            e.scale = (r, r * 0.55 if part != "h" else r, r)
+            hx = 0.02 if part == "h" else 0.0
+            hz = 0.03 if part == "h" else 0.0
+            e.location = (ex + hx, s * (ey + off), ez + hz)
     return o
 
 
@@ -430,7 +578,7 @@ for i in range(N):
 bub_m = mat("Bubble", (0.9, 0.97, 1.0), rough=0.0, emit=(0.8, 0.95, 1.0), emit_strength=0.6, alpha=0.35, coat=1.0)
 bub_me = bpy.data.meshes.new("bub")
 bm = bmesh.new()
-bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=1)
+bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=16, radius=1)
 bm.to_mesh(bub_me)
 bm.free()
 bub_me.materials.append(bub_m)
@@ -455,7 +603,7 @@ sc.collection.objects.link(drift)
 spec_m = mat("Speck", (0.8, 0.95, 1.0), emit=(0.7, 0.95, 1.0), emit_strength=2.0)
 spec_me = bpy.data.meshes.new("speck")
 bm = bmesh.new()
-bmesh.ops.create_icosphere(bm, subdivisions=1, radius=1)
+bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1)
 bm.to_mesh(spec_me)
 bm.free()
 spec_me.materials.append(spec_m)
