@@ -164,7 +164,13 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
         (c) => c.lensDirection == CameraLensDirection.front,
       );
       if (front.isEmpty) throw CameraException('noFrontCamera', '沒有前鏡頭');
-      _camera = front.first;
+      // 有前置超廣角（iPhone 17 以後的「人物置中」前鏡頭約 95 度、
+      // 有人物置中的 iPad）就用它：拍得比較寬，低頭寫字和手比較不會出框。
+      _camera = front.firstWhere(
+        (c) => c.lensType == CameraLensType.ultraWide,
+        orElse: () => front.first,
+      );
+      _log('鏡頭：${_camera!.lensType.name}（前鏡頭共 ${front.length} 顆）');
       final controller = CameraController(
         _camera!,
         // low 在 iOS 只有 352×288，iPad 廣角前鏡頭下孩子的臉只剩 50～80 像素，
@@ -341,7 +347,8 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
         ? '-'
         : '${n(s.leftEyeOpen, 2)}/${n(s.rightEyeOpen, 2)}';
     return [
-      '${_engine?.name ?? '-'}  $_fps 張/秒  轉$_lastRotation°',
+      '${_engine?.name ?? '-'}  $_fps 張/秒  轉$_lastRotation°  '
+          '${_camera?.lensType == CameraLensType.ultraWide ? '超廣角' : '一般鏡頭'}',
       '臉 ${_lastFace ? '有' : '無'}',
       '左右 ${n(_lastYaw)}°  上下 ${n(_lastPitch)}°',
       '睜眼 $eye  往下看 ${n(s?.lookDown, 2)}',
