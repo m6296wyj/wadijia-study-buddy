@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kids_ai_learn/features/focus/camera/face_engine.dart';
+import 'package:kids_ai_learn/features/focus/camera/face_reading.dart';
 
 /// 繞 x 軸轉 [pitchDeg]、繞 y 軸轉 [yawDeg] 的 4×4 欄優先矩陣。
 List<double> rotation({
@@ -111,5 +112,119 @@ void main() {
     );
     expect(lying.facePresent, isFalse);
     expect(tilted.facePresent, isTrue);
+  });
+
+  group('完整 478 點（像素）', () {
+    // 640×480 的畫面，臉在中間。只放用得到的點，其他點放在臉框內。
+    List<Offset> mesh({required double lidGap}) {
+      final pts = List<Offset>.filled(478, const Offset(0.5, 0.5));
+      pts[0] = const Offset(0.4, 0.3);
+      pts[1] = const Offset(0.6, 0.7);
+      Offset p(double x, double y) => Offset(x / 640, y / 480);
+      pts[33] = p(280, 200); // 兩眼外眼角相距 80 像素
+      pts[263] = p(360, 200);
+      for (final (center, top, bottom) in [(468, 159, 145), (473, 386, 374)]) {
+        final cx = center == 468 ? 295.0 : 345.0;
+        pts[center] = p(cx, 200);
+        // 黑眼珠半徑 6 像素 → 直徑 12。
+        pts[center + 1] = p(cx + 6, 200);
+        pts[center + 2] = p(cx, 194);
+        pts[center + 3] = p(cx - 6, 200);
+        pts[center + 4] = p(cx, 206);
+        pts[top] = p(cx, 200 - lidGap / 2);
+        pts[bottom] = p(cx, 200 + lidGap / 2);
+      }
+      return pts;
+    }
+
+    FaceSample read(double lidGap, double blink, {double down = 0}) =>
+        sampleFromMediaPipe(
+          landmarks: mesh(lidGap: lidGap),
+          blendshapes: {
+            'eyeBlinkLeft': blink,
+            'eyeBlinkRight': blink,
+            'eyeLookDownLeft': down,
+            'eyeLookDownRight': down,
+          },
+          frameWidth: 640,
+          frameHeight: 480,
+        );
+
+    test('眼皮張開（距離 ≈ 黑眼珠直徑）是睜眼', () {
+      expect(read(11, 0.05).eyesClosed, isFalse);
+    });
+
+    test('眼皮幾乎碰在一起、eyeBlink 也高，才算閉眼', () {
+      expect(read(1.5, 0.9).eyesClosed, isTrue);
+    });
+
+    test('低頭看紙：眼皮垂一半、eyeBlink 0.5，不算閉眼', () {
+      expect(read(5, 0.5, down: 0.5).eyesClosed, isFalse);
+    });
+
+    test('眼皮很近但 eyeBlink 低，不算閉眼（兩個訊號都要同意）', () {
+      expect(read(1.5, 0.3).eyesClosed, isFalse);
+    });
+
+    test('臉太小（兩眼距離不到門檻）當成沒看到臉', () {
+      final pts = mesh(lidGap: 11);
+      pts[263] = Offset(pts[33].dx + 10 / 640, pts[33].dy);
+      final s = sampleFromMediaPipe(
+        landmarks: pts,
+        blendshapes: const {},
+        frameWidth: 640,
+        frameHeight: 480,
+      );
+      expect(s.facePresent, isFalse);
+    });
+  });
+
+  test('相對「臉到鏡頭的連線」算角度：臉在畫面上方、正對鏡頭時是 0 度', () {
+    // 臉在鏡頭上方 15 公分、前方 45 公分，鼻子正對鏡頭。
+    const tx = 0.0, ty = 15.0, tz = -45.0;
+    final n = math.sqrt(tx * tx + ty * ty + tz * tz);
+    final fx = -tx / n, fy = -ty / n, fz = -tz / n;
+    // 第三欄 = 鼻子方向；第二欄 = 與它垂直的上方向；第一欄 = 叉積。
+    final ux = 0.0, uy = fz, uz = -fy;
+    final rx = uy * fz - uz * fy,
+        ry = uz * fx - ux * fz,
+        rz = ux * fy - uy * fx;
+    final m = <double>[
+      rx,
+      ry,
+      rz,
+      0,
+      ux,
+      uy,
+      uz,
+      0,
+      fx,
+      fy,
+      fz,
+      0,
+      tx,
+      ty,
+      tz,
+      1,
+    ];
+    final s = sampleFromMediaPipe(
+      landmarks: face,
+      blendshapes: const {},
+      matrix: m,
+    );
+    expect(s.pitch, closeTo(0, 0.5));
+    expect(s.yaw, closeTo(0, 0.5));
+  });
+
+  test('距離不合理（10 公分內）當成假的臉', () {
+    final m = rotation();
+    m[14] = -8;
+    m[13] = 0;
+    final s = sampleFromMediaPipe(
+      landmarks: face,
+      blendshapes: const {},
+      matrix: m,
+    );
+    expect(s.facePresent, isFalse);
   });
 }

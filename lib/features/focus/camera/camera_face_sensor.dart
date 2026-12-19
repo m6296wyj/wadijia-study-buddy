@@ -153,7 +153,10 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
       _camera = front.first;
       final controller = CameraController(
         _camera!,
-        ResolutionPreset.low,
+        // low 在 iOS 只有 352×288，iPad 廣角前鏡頭下孩子的臉只剩 50～80 像素，
+        // MediaPipe 的角度和眼睛數字會很抖。iOS 的畫面直接交給 MediaPipe
+        // 不用轉換，所以用 720p；Android 要在 Dart 轉 RGB，用 480p。
+        Platform.isIOS ? ResolutionPreset.high : ResolutionPreset.medium,
         enableAudio: false,
         imageFormatGroup: Platform.isAndroid
             ? ImageFormatGroup.nv21
@@ -227,17 +230,18 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
       final controller = _controller;
       final engine = _engine;
       if (camera == null || controller == null || engine == null) return;
-      final base = _defaultRotation(controller, camera);
-      _lastRotation = _pickRotation(base);
+      final base = _defaultRotation(controller, camera, image);
+      _lastRotation = (base + (_rotationOffset ?? 0)) % 360;
       final sample = await engine.analyse(image, _lastRotation);
       if (!mounted) return;
-      _afterDetect(sample.facePresent, base);
+      await _afterDetect(sample.facePresent, base, image, engine, now);
       _lastFace = sample.facePresent;
       _lastYaw = sample.yaw;
       _lastPitch = sample.pitch;
       widget.onSample(sample);
-    } catch (_) {
+    } catch (e) {
       // 單張畫面失敗就跳過。
+      _log('分析失敗：$e');
     } finally {
       _busy = false;
     }
@@ -250,13 +254,32 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
     DeviceOrientation.landscapeRight: 270,
   };
 
-  /// 送給偵測器的影像要轉幾度才是「臉朝上」。依 ML Kit 官方範例計算預設值；
-  /// 但各家平板的鏡頭裝的方向不一樣（橫放、鏡頭在長邊），算錯時臉在影像裡
-  /// 是躺著的，會一直偵測不到。所以一陣子偵測不到臉時，輪流試 4 個方向，
-  /// 找到偵測得到臉的就記住「差幾度」，之後平板轉向也照這個差值修正。
-  int _defaultRotation(CameraController controller, CameraDescription camera) {
-    final device = _orientations[controller.value.deviceOrientation] ?? 0;
-    if (Platform.isIOS) return camera.sensorOrientation;
+  /// 送給偵測器的影像要順時針轉幾度才是「臉朝上」（照 Google MediaPipe
+  /// 官方範例 app 的算法）。
+  ///
+  /// - iOS：camera 套件已經依裝置方向把畫面轉正（sensorOrientation 固定回報
+  ///   90，不能拿來用），只有裝置直立、畫面卻是橫的時才要轉。
+  /// - Android：前鏡頭 (感光元件方向 + 裝置方向) % 360。
+  ///
+  /// 各家平板的鏡頭裝法、平板平放時的方向偵測都可能出錯，所以一陣子
+  /// 看不到臉時，再用 [FaceEngine.probe] 找出差幾度記起來（[_rotationOffset]）。
+  int _defaultRotation(
+    CameraController controller,
+    CameraDescription camera,
+    CameraImage image,
+  ) {
+    final orientation =
+        controller.value.lockedCaptureOrientation ??
+        controller.value.deviceOrientation;
+    if (Platform.isIOS) {
+      final portrait =
+          orientation == DeviceOrientation.portraitUp ||
+          orientation == DeviceOrientation.portraitDown;
+      if (!portrait || image.height >= image.width) return 0;
+      final s = camera.sensorOrientation;
+      return s == 90 || s == 270 ? s : 0;
+    }
+    final device = _orientations[orientation] ?? 0;
     return camera.lensDirection == CameraLensDirection.front
         ? (camera.sensorOrientation + device) % 360
         : (camera.sensorOrientation - device + 360) % 360;
@@ -264,35 +287,35 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
 
   int? _rotationOffset;
   int _missStreak = 0;
-  int _probe = 0;
+  DateTime _lastProbe = DateTime.fromMillisecondsSinceEpoch(0);
   int _lastRotation = 0;
 
-  int _pickRotation(int base) {
-    final offset = _rotationOffset;
-    if (offset != null) return (base + offset) % 360;
-    // 預設方向連續偵測不到臉約 2 秒，開始輪流試其他方向。
-    if (_missStreak < 6) return base;
-    _probe = (_probe + 1) % 4;
-    return (base + _probe * 90) % 360;
-  }
-
-  void _afterDetect(bool found, int base) {
+  /// 連續約 2 秒看不到臉，就每 4 秒找一次方向（用另一個偵測器試 4 個方向，
+  /// 不打斷正在追蹤的那個）。
+  Future<void> _afterDetect(
+    bool found,
+    int base,
+    CameraImage image,
+    FaceEngine engine,
+    DateTime now,
+  ) async {
     if (found) {
-      final offset = (_lastRotation - base + 360) % 360;
-      if (_rotationOffset != offset) {
-        _log('影像方向修正 $offset°（預設 $base°）');
-      }
-      _rotationOffset = offset;
       _missStreak = 0;
       return;
     }
     _missStreak++;
-    // 記住的方向很久都偵測不到臉（可能平板轉了），重新找。
-    if (_rotationOffset != null && _missStreak >= 30) {
-      _rotationOffset = null;
-      _missStreak = 6;
+    if (_missStreak < 6 || now.difference(_lastProbe) < _probeEvery) return;
+    _lastProbe = now;
+    final r = await engine.probe(image);
+    if (r == null) return;
+    final offset = (r - base + 360) % 360;
+    if (offset != (_rotationOffset ?? 0)) {
+      _log('影像方向修正 $offset°（預設 $base°）');
     }
+    _rotationOffset = offset;
   }
+
+  static const _probeEvery = Duration(seconds: 4);
 
   static bool _landscape(BuildContext context) =>
       MediaQuery.orientationOf(context) == Orientation.landscape;
