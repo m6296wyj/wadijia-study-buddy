@@ -112,8 +112,12 @@ class _StudySetupPageState extends State<StudySetupPage> {
               ),
               const SizedBox(height: 16),
               Center(
+                // 橫放時框是扁的，加寬讓預覽和直放時差不多大。
                 child: SizedBox(
-                  width: 260,
+                  width:
+                      MediaQuery.orientationOf(context) == Orientation.landscape
+                      ? 420
+                      : 280,
                   child: CameraFaceSensor(
                     onSample: _onSample,
                     showPreview: true,

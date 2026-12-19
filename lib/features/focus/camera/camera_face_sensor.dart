@@ -168,9 +168,10 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
       final controller = CameraController(
         _camera!,
         // low 在 iOS 只有 352×288，iPad 廣角前鏡頭下孩子的臉只剩 50～80 像素，
-        // MediaPipe 的角度和眼睛數字會很抖。iOS 的畫面直接交給 MediaPipe
-        // 不用轉換，所以用 720p；Android 要在 Dart 轉 RGB，用 480p。
-        Platform.isIOS ? ResolutionPreset.high : ResolutionPreset.medium,
+        // MediaPipe 的角度和眼睛數字會很抖。
+        // 不用 high（720p）：那是 16:9，會把 4:3 鏡頭的上下（橫放時）或
+        // 左右（直放時）切掉約 1/4，低頭和手容易出框。medium 是 640×480 的 4:3。
+        ResolutionPreset.medium,
         enableAudio: false,
         imageFormatGroup: Platform.isAndroid
             ? ImageFormatGroup.nv21
@@ -351,6 +352,15 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
   static bool _landscape(BuildContext context) =>
       MediaQuery.orientationOf(context) == Orientation.landscape;
 
+  static double _previewRatio(BuildContext context, CameraController c) {
+    final size = c.value.previewSize;
+    if (size == null || size.height == 0) {
+      return _landscape(context) ? 4 / 3 : 3 / 4;
+    }
+    final long = size.longestSide, short = size.shortestSide;
+    return _landscape(context) ? long / short : short / long;
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
@@ -363,13 +373,14 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
           onLongPress: () => setState(() => showStats.value = !_showStats),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(20),
+            // 照鏡頭畫面原本的比例顯示，不裁切：看到的就是拿去判斷的範圍。
             child: AspectRatio(
-              aspectRatio: _landscape(context) ? 4 / 3 : 3 / 4,
+              aspectRatio: _previewRatio(context, controller),
               child: Stack(
                 fit: StackFit.expand,
                 children: [
                   FittedBox(
-                    fit: BoxFit.cover,
+                    fit: BoxFit.contain,
                     child: SizedBox(
                       width: _landscape(context)
                           ? controller.value.previewSize?.width ?? 400

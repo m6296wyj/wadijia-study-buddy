@@ -261,10 +261,7 @@ class StudyWatcher {
       _State.focused ||
       _State.headDown => const StudyStatus('寫作業中', StatusTone.good),
       // 抬頭提醒過還沒回來，就不再說「想一想」。
-      _State.headUp when _alerted => const StudyStatus(
-        '回來寫吧',
-        StatusTone.warm,
-      ),
+      _State.headUp when _alerted => const StudyStatus('回來寫吧', StatusTone.warm),
       _State.headUp => const StudyStatus('想一想', StatusTone.neutral),
       _State.atScreen => const StudyStatus('在看平板', StatusTone.warm),
       _State.lookingAround => const StudyStatus('回來寫吧', StatusTone.warm),
