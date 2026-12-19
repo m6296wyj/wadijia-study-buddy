@@ -638,6 +638,76 @@ void main() {
     });
   });
 
+  group('一直看著平板', () {
+    // MediaPipe：寫字時頭比「對著鏡頭」低、眼睛往下看。
+    const mpWrite = FaceSample(
+      facePresent: true,
+      yaw: 2,
+      pitch: -18,
+      leftEyeOpen: 0.6,
+      rightEyeOpen: 0.6,
+      lookDown: 0.5,
+    );
+    // 正對鏡頭、眼睛沒往下看。
+    const stare = FaceSample(
+      facePresent: true,
+      yaw: 1,
+      pitch: 0,
+      leftEyeOpen: 0.9,
+      rightEyeOpen: 0.9,
+      lookDown: 0.05,
+    );
+
+    test('盯著平板 15 秒會提醒，狀態是「在看平板」', () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, mpWrite, const Duration(seconds: 40));
+        feed(async, w, stare, const Duration(seconds: 15));
+        expect(w.status.label, '在看平板');
+        expect(alerts, contains(StudyAlert.lookingAround));
+      });
+    });
+
+    test('瞄一下倒數（幾秒）不提醒', () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, mpWrite, const Duration(seconds: 40));
+        for (var i = 0; i < 6; i++) {
+          feed(async, w, stare, const Duration(seconds: 2));
+          feed(async, w, mpWrite, const Duration(seconds: 25));
+        }
+        expect(alerts, isEmpty);
+      });
+    });
+
+    test('一開始就盯著平板（還沒學到寫字姿勢）也會提醒', () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, stare, const Duration(seconds: 20));
+        expect(alerts, contains(StudyAlert.lookingAround));
+      });
+    });
+
+    test('抬頭提醒後還沒回來，不再顯示「想一想」', () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, mpWrite, const Duration(seconds: 40));
+        // 抬頭看遠處（不是看平板：眼睛往上、頭比鏡頭高很多）。
+        const lookUp = FaceSample(
+          facePresent: true,
+          yaw: 0,
+          pitch: 25,
+          leftEyeOpen: 0.9,
+          rightEyeOpen: 0.9,
+          lookDown: 0.02,
+        );
+        feed(async, w, lookUp, const Duration(seconds: 25));
+        expect(alerts, contains(StudyAlert.lookingAround));
+        expect(w.status.label, '回來寫吧');
+      });
+    });
+  });
+
   test('回來之後 90 秒內不再提醒，不會一直循環', () {
     fakeAsync((async) {
       final w = build(async);

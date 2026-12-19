@@ -44,6 +44,7 @@ enum _State {
   focused,
   headDown,
   headUp,
+  atScreen,
   leftSeat,
   lookingAround,
   sleepy,
@@ -84,6 +85,11 @@ class StudyWatcher {
     this.leftSeatLimit = const Duration(seconds: 30),
     this.lookAroundLimit = const Duration(seconds: 15),
     this.headUpLimit = const Duration(seconds: 20),
+    this.atScreenLimit = const Duration(seconds: 12),
+    this.screenPitch = 12,
+    this.screenYaw = 20,
+    this.screenLookDownBelow = 0.25,
+    this.screenAboveWriting = 5,
     this.sleepyLimit = const Duration(seconds: 10),
     this.headDownLimit = const Duration(minutes: 3),
     this.headDownLimitTracked = const Duration(seconds: 15),
@@ -118,6 +124,20 @@ class StudyWatcher {
 
   /// 累積多久抬著頭才提醒（思考時會短暫抬頭，所以比轉頭長）。
   final Duration headUpLimit;
+
+  /// 累積多久一直看著平板才提醒。
+  final Duration atScreenLimit;
+
+  /// 「看著平板」：頭相對鏡頭的上下、左右角度在這個範圍內
+  /// （MediaPipe 的角度是相對「臉到鏡頭的連線」，0 度就是正對鏡頭）。
+  final double screenPitch;
+  final double screenYaw;
+
+  /// 「看著平板」時眼睛往下看要低於這個值（寫字時約 0.4～0.6）。
+  final double screenLookDownBelow;
+
+  /// 「看著平板」時頭要比寫字姿勢抬高超過這個角度。
+  final double screenAboveWriting;
 
   /// 累積多久眼睛閉著才提醒。
   final Duration sleepyLimit;
@@ -236,7 +256,13 @@ class StudyWatcher {
       ),
       _State.focused ||
       _State.headDown => const StudyStatus('寫作業中', StatusTone.good),
+      // 抬頭提醒過還沒回來，就不再說「想一想」。
+      _State.headUp when _alerted => const StudyStatus(
+        '回來寫吧',
+        StatusTone.warm,
+      ),
       _State.headUp => const StudyStatus('想一想', StatusTone.neutral),
+      _State.atScreen => const StudyStatus('在看平板', StatusTone.warm),
       _State.lookingAround => const StudyStatus('回來寫吧', StatusTone.warm),
       _State.leftSeat => const StudyStatus('等你回來', StatusTone.warm),
       _State.sleepy => const StudyStatus('累了嗎？', StatusTone.warm),
@@ -311,6 +337,7 @@ class StudyWatcher {
     for (final (kind, state, limit) in [
       (StudyAlert.sleepy, _State.sleepy, sleepyLimit),
       (StudyAlert.lookingAround, _State.lookingAround, lookAroundLimit),
+      (StudyAlert.lookingAround, _State.atScreen, atScreenLimit),
       (StudyAlert.lookingAround, _State.headUp, headUpLimit),
       (StudyAlert.leftSeat, _State.leftSeat, leftSeatLimit),
     ]) {
@@ -320,7 +347,7 @@ class StudyWatcher {
       }
     }
     // 轉頭和抬頭交替也算。
-    const looking = {_State.lookingAround, _State.headUp};
+    const looking = {_State.lookingAround, _State.headUp, _State.atScreen};
     if (_timeIn(looking, headUpLimit * _windowFactor, now) >= headUpLimit) {
       _alert(StudyAlert.lookingAround, now);
       return;
@@ -335,7 +362,12 @@ class StudyWatcher {
     // 短暫但頻繁（一下轉頭、一下不見）累計也算。
     // 抬頭不算在內：看題目、看課本、想一想都會抬頭，誤判最多；
     // 一直抬著頭仍由上面的 [headUpLimit] 提醒。
-    const away = {_State.leftSeat, _State.lookingAround, _State.sleepy};
+    const away = {
+      _State.leftSeat,
+      _State.lookingAround,
+      _State.sleepy,
+      _State.atScreen,
+    };
     if (_timeIn(away, cumulativeWindow, now) >= cumulativeAway) {
       _alert(StudyAlert.lookingAround, now);
     }
@@ -411,6 +443,7 @@ class StudyWatcher {
       return _State.sleepy;
     }
     if (_turnedAway()) return _State.lookingAround;
+    if (_atScreen(s)) return _State.atScreen;
     if (_headUp()) return _State.headUp;
     return _State.focused;
   }
@@ -464,6 +497,19 @@ class StudyWatcher {
   /// 眼睛往下看（MediaPipe 才有這個數字）：眼皮垂下是因為在看作業，不是閉眼。
   bool _eyesDown(FaceSample s) => (s.lookDown ?? 0) >= eyesDownAt;
 
+  /// 盯著平板看（MediaPipe 才判斷得出來）：臉正對鏡頭、眼睛沒往下看，
+  /// 而且頭比寫字時抬高。寫紙本作業時一直看平板就是沒在寫。
+  /// 偶爾瞄一下倒數很正常，所以要累積 [atScreenLimit] 才提醒。
+  bool _atScreen(FaceSample s) {
+    final down = s.lookDown;
+    final yaw = _smoothYaw, pitch = _smoothPitch;
+    if (down == null || yaw == null || pitch == null) return false;
+    if (down >= screenLookDownBelow) return false;
+    if (pitch.abs() > screenPitch || yaw.abs() > screenYaw) return false;
+    final base = _basePitch;
+    return base == null || pitch - base > screenAboveWriting;
+  }
+
   bool _turnedAway() {
     final yaw = _smoothYaw;
     final base = _baseYaw;
@@ -481,7 +527,9 @@ class StudyWatcher {
     final yaw = s.yaw;
     final pitch = s.pitch;
     if (s.facePresent && !s.eyesClosed && yaw != null && pitch != null) {
-      if (state == _State.lookingAround || state == _State.headUp) {
+      if (state == _State.lookingAround ||
+          state == _State.headUp ||
+          state == _State.atScreen) {
         _watchForMove(yaw, pitch, now);
       } else {
         // 轉頭、抬頭時的角度不拿來學，否則久了基準會被拉過去。
