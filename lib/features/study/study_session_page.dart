@@ -8,6 +8,7 @@ import '../../core/widgets/keep_screen_on.dart';
 import '../../services/voice/voice_coach.dart';
 import '../focus/camera/camera_face_sensor.dart';
 import '../focus/camera/face_reading.dart';
+import '../history/study_record.dart';
 import 'calm_timer.dart';
 import 'study_watcher.dart';
 
@@ -36,6 +37,9 @@ class _StudySessionPageState extends State<StudySessionPage> {
 
   /// 提醒後自己回來繼續寫的次數（結束時稱讚用，只在記憶體）。
   int _comebacks = 0;
+
+  /// 給家長看的讀書紀錄：只記每秒的狀態種類和提醒次數，沒有影像。
+  final _log = SessionLog();
 
   Timer? _ticker;
   late Duration _left = widget.duration;
@@ -72,12 +76,39 @@ class _StudySessionPageState extends State<StudySessionPage> {
   }
 
   void _tick() {
-    if (_onBreak || _finished) return;
+    if (_finished) return;
+    if (_onBreak) {
+      _log.second(Moment.resting);
+      return;
+    }
+    _log.second(_momentNow());
     setState(() => _left -= const Duration(seconds: 1));
     if (_left <= Duration.zero) _finish();
   }
 
+  /// 這一秒的狀態，給讀書紀錄用。
+  Moment _momentNow() {
+    if (!_cameraOk) return Moment.unknown;
+    final s = _watcher.status;
+    return switch (s.tone) {
+      StatusTone.good => Moment.focused,
+      StatusTone.warm => Moment.drifting,
+      // 想一想（抬頭思考）和剛開始還在記姿勢，都當成在寫。
+      StatusTone.neutral when s.label == '想一想' || s.label == '準備中' =>
+        Moment.focused,
+      StatusTone.neutral => Moment.unknown,
+    };
+  }
+
   void _finish() {
+    if (_finished) return;
+    StudyHistory.add(
+      _log.finish(
+        plannedMinutes: widget.duration.inMinutes,
+        cameraOk: _cameraOk,
+        endedEarly: _left > Duration.zero,
+      ),
+    );
     _watcher.pause();
     setState(() {
       _finished = true;
@@ -96,13 +127,26 @@ class _StudySessionPageState extends State<StudySessionPage> {
       StudyAlert.welcomeBack => 'welcome_back',
       StudyAlert.cantSee => 'cant_see',
     };
-    if (alert == StudyAlert.welcomeBack) _comebacks++;
+    switch (alert) {
+      case StudyAlert.welcomeBack:
+        _comebacks++;
+        _log.comebacks++;
+      case StudyAlert.lookingAround:
+        _log.lookingAround++;
+      case StudyAlert.leftSeat:
+        _log.leftSeat++;
+      case StudyAlert.sleepy:
+        _log.sleepy++;
+      case StudyAlert.stillAway || StudyAlert.cantSee:
+        break;
+    }
     // 提醒只用語音：孩子的眼睛在作業上，畫面不閃、不跳字。
     _coach.say(id);
   }
 
   void _toggleBreak() {
     setState(() => _onBreak = !_onBreak);
+    if (_onBreak) _log.breaks++;
     if (_onBreak) {
       _watcher.pause();
     } else {

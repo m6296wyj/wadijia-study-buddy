@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../history/history_page.dart';
 import 'parent_gate.dart';
 import 'parent_settings.dart';
 
 const cameraExplanation =
     '開啟後，寫作業時會用前鏡頭在平板上判斷孩子有沒有專心。'
     '孩子分心太久或看起來累了，小幫手會溫和地問「需要幫忙嗎？」\n\n'
-    '・不拍照、不錄影、不存檔、不上傳\n'
+    '・不拍照、不錄影、不上傳\n'
+    '・只在平板上記下每次讀書的時間和專心摘要，給家長參考，可隨時刪除\n'
     '・不做身分辨識\n'
     '・使用時畫面右上角會顯示鏡頭提示\n'
     '・隨時可在「家長設定」關閉';
@@ -62,6 +64,18 @@ Future<void> showParentSettings(BuildContext context) async {
               },
             ),
             const Text(cameraExplanation, style: TextStyle(fontSize: 14)),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.history),
+              label: const Text('讀書紀錄'),
+              onPressed: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const HistoryPage()),
+                );
+              },
+            ),
           ],
         ),
         actions: [

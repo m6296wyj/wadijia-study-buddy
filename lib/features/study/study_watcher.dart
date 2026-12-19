@@ -74,7 +74,8 @@ enum _State {
 /// 8. 打瞌睡（一直慢慢眨眼）：[sleepyWindow] 內閉眼比例超過
 ///    [sleepyRatio] 也算想睡（參考 PERCLOS：每分鐘閉眼的時間比例）。
 ///
-/// 隱私：只收到臉部偵測的數字，不收影像；所有狀態只在記憶體裡。
+/// 隱私：只收到臉部偵測的數字，不收影像；狀態只在記憶體裡
+/// （讀書紀錄只另外記下每分鐘的狀態種類和提醒次數）。
 /// 門檻是起始估計，需實際試用後調整。
 class StudyWatcher {
   StudyWatcher({
@@ -91,6 +92,7 @@ class StudyWatcher {
     this.repeatEvery = const Duration(seconds: 45),
     this.maxRepeats = 2,
     this.backAfter = const Duration(seconds: 3),
+    this.quietAfterBack = const Duration(seconds: 90),
     this.cantSeeAfter = const Duration(seconds: 10),
     this.cumulativeAway = const Duration(seconds: 30),
     this.cumulativeWindow = const Duration(seconds: 60),
@@ -143,6 +145,10 @@ class StudyWatcher {
   /// 回到專心狀態多久才算真的回來（避免一閃而過）。
   final Duration backAfter;
 
+  /// 回來繼續寫之後，多久內不再提醒新的事情。
+  /// 誤判時最怕「叫回來 → 回來了 → 又叫回來」一直循環，孩子會覺得被唸。
+  final Duration quietAfterBack;
+
   /// 開始後多久都沒看過臉，就說「看不到你」。
   final Duration cantSeeAfter;
 
@@ -194,6 +200,7 @@ class StudyWatcher {
   DateTime? _lastAlert;
   DateTime? _lastSample;
   bool _alerted = false;
+  DateTime? _quietUntil;
   int _repeats = 0;
   bool _paused = false;
   Duration _focused = Duration.zero;
@@ -289,6 +296,8 @@ class StudyWatcher {
   }
 
   void _checkAlert(DateTime now) {
+    final quiet = _quietUntil;
+    if (quiet != null && now.isBefore(quiet)) return;
     // 先看最短的門檻，讓最明確的原因先被說出來。
     for (final (kind, state, limit) in [
       (StudyAlert.sleepy, _State.sleepy, sleepyLimit),
@@ -315,12 +324,9 @@ class StudyWatcher {
       return;
     }
     // 短暫但頻繁（一下轉頭、一下不見）累計也算。
-    const away = {
-      _State.leftSeat,
-      _State.lookingAround,
-      _State.headUp,
-      _State.sleepy,
-    };
+    // 抬頭不算在內：看題目、看課本、想一想都會抬頭，誤判最多；
+    // 一直抬著頭仍由上面的 [headUpLimit] 提醒。
+    const away = {_State.leftSeat, _State.lookingAround, _State.sleepy};
     if (_timeIn(away, cumulativeWindow, now) >= cumulativeAway) {
       _alert(StudyAlert.lookingAround, now);
     }
@@ -332,6 +338,7 @@ class StudyWatcher {
       _alerted = false;
       _repeats = 0;
       _history.clear();
+      _quietUntil = now.add(quietAfterBack);
       onAlert(StudyAlert.welcomeBack);
       return;
     }
@@ -386,9 +393,8 @@ class StudyWatcher {
     _everSeen = true;
     _smooth(s, now);
 
-    final lookingDown = (s.pitch ?? 0) < lookingDownPitch;
     // 低頭看作業時眼皮會垂下，看起來像閉眼，不算想睡。
-    if (s.eyesClosed && !lookingDown) return _State.sleepy;
+    if (s.eyesClosed && !_lookingDown(s.pitch)) return _State.sleepy;
     if (_turnedAway()) return _State.lookingAround;
     if (_headUp()) return _State.headUp;
     return _State.focused;
@@ -417,8 +423,21 @@ class StudyWatcher {
       return _State.lookingAround;
     }
     // 低頭寫字偵測不到臉。
-    if ((last.pitch ?? 0) < lookingDownPitch) return _State.headDown;
+    if (_lookingDown(last.pitch)) return _State.headDown;
     return _State.leftSeat;
+  }
+
+  /// 是不是低著頭看作業。
+  ///
+  /// 平板放正前方時，低頭寫字只有約 -7～-15 度，只看固定的
+  /// [lookingDownPitch] 會漏掉，眼皮垂下就被當成想睡。所以寫作業的
+  /// 姿勢本身是低頭的（學到的角度小於 0）時，頭在這個角度附近或更低，
+  /// 也算低頭看作業。
+  bool _lookingDown(double? pitch) {
+    if (pitch == null) return false;
+    if (pitch < lookingDownPitch) return true;
+    final base = _basePitch;
+    return base != null && base < 0 && pitch <= base + 3;
   }
 
   bool _turnedAway() {

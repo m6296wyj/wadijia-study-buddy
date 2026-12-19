@@ -472,4 +472,106 @@ void main() {
       }
     });
   });
+
+  group('平板放正前方', () {
+    // 正前方時低頭寫字只有約 -10 度，眼皮垂下時常被讀成閉眼。
+    const frontWriting = FaceSample(
+      facePresent: true,
+      yaw: 0,
+      pitch: -10,
+      leftEyeOpen: 0.7,
+      rightEyeOpen: 0.7,
+    );
+    const frontWritingLidsDown = FaceSample(
+      facePresent: true,
+      yaw: 0,
+      pitch: -11,
+      leftEyeOpen: 0.1,
+      rightEyeOpen: 0.1,
+    );
+    // 抬頭看題目或課本（比寫字高約 15 度）。
+    const lookUpAtBook = FaceSample(
+      facePresent: true,
+      yaw: 0,
+      pitch: 5,
+      leftEyeOpen: 0.8,
+      rightEyeOpen: 0.8,
+    );
+
+    test('低頭寫字眼皮垂下，不會被說想睡', () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, frontWriting, const Duration(seconds: 30));
+        for (var i = 0; i < 20; i++) {
+          feed(async, w, frontWritingLidsDown, const Duration(seconds: 4));
+          feed(async, w, frontWriting, const Duration(seconds: 2));
+        }
+        expect(alerts, isEmpty);
+      });
+    });
+
+    test('寫一下、抬頭看一下課本交替，不會被提醒', () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, frontWriting, const Duration(seconds: 30));
+        for (var i = 0; i < 20; i++) {
+          feed(async, w, lookUpAtBook, const Duration(seconds: 8));
+          feed(async, w, frontWriting, const Duration(seconds: 6));
+        }
+        expect(alerts, isEmpty);
+      });
+    });
+
+    test('頭沒低下卻閉眼，仍然算想睡', () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, frontWriting, const Duration(seconds: 30));
+        const dozing = FaceSample(
+          facePresent: true,
+          yaw: 0,
+          pitch: 2,
+          leftEyeOpen: 0.05,
+          rightEyeOpen: 0.05,
+        );
+        feed(async, w, dozing, const Duration(seconds: 12));
+        expect(alerts, contains(StudyAlert.sleepy));
+      });
+    });
+
+    test('一直抬頭還是會提醒', () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, frontWriting, const Duration(seconds: 30));
+        feed(async, w, lookUpAtBook, const Duration(seconds: 25));
+        expect(alerts, contains(StudyAlert.lookingAround));
+      });
+    });
+
+    test('低頭寫字低到看不到臉，不會一直叫他回來', () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, frontWriting, const Duration(seconds: 30));
+        // 寫一陣子頭低到臉不見，抬一下又看得到，反覆好幾次。
+        for (var i = 0; i < 6; i++) {
+          feed(async, w, gone, const Duration(seconds: 50));
+          feed(async, w, frontWriting, const Duration(seconds: 5));
+        }
+        expect(alerts, isEmpty);
+      });
+    });
+  });
+
+  test('回來之後 90 秒內不再提醒，不會一直循環', () {
+    fakeAsync((async) {
+      final w = build(async);
+      feed(async, w, facing, const Duration(seconds: 30));
+      for (var i = 0; i < 4; i++) {
+        feed(async, w, gone, const Duration(seconds: 35));
+        feed(async, w, facing, const Duration(seconds: 5));
+      }
+      final calls = alerts.where((a) => a == StudyAlert.leftSeat).length;
+      expect(calls, lessThanOrEqualTo(2));
+      expect(alerts.first, StudyAlert.leftSeat);
+    });
+  });
 }
