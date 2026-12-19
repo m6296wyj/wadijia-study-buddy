@@ -14,4 +14,17 @@ class ParentSettings {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_cameraKey, value);
   }
+
+  static const _testKey = 'parent.testMode';
+
+  /// 測試模式：記錄每張畫面的數字，提醒時存小縮圖（只在裝置上）。
+  static Future<bool> testMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_testKey) ?? false;
+  }
+
+  static Future<void> setTestMode(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_testKey, value);
+  }
 }

@@ -6,6 +6,7 @@ class FaceSample {
     this.pitch,
     this.leftEyeOpen,
     this.rightEyeOpen,
+    this.box,
   });
 
   const FaceSample.none() : this(facePresent: false);
@@ -21,6 +22,10 @@ class FaceSample {
   /// 眼睛睜開的機率 0～1。
   final double? leftEyeOpen;
   final double? rightEyeOpen;
+
+  /// 臉在畫面裡的位置和大小，以畫面寬高為 1 的比例（左、上、寬、高）。
+  /// 用來判斷離太遠、太近、偏到邊邊；也寫進測試紀錄。
+  final ({double x, double y, double w, double h})? box;
 
   bool get eyesClosed =>
       facePresent &&

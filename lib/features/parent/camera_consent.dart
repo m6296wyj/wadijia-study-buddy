@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../debug/test_mode_page.dart';
 import '../history/history_page.dart';
 import 'parent_gate.dart';
 import 'parent_settings.dart';
@@ -52,31 +53,45 @@ Future<void> showParentSettings(BuildContext context) async {
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
         title: const Text('家長設定'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SwitchListTile(
-              title: const Text('鏡頭小幫手'),
-              value: on,
-              onChanged: (value) async {
-                await ParentSettings.setCameraEnabled(value);
-                setState(() => on = value);
-              },
-            ),
-            const Text(cameraExplanation, style: TextStyle(fontSize: 14)),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.history),
-              label: const Text('讀書紀錄'),
-              onPressed: () {
-                Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const HistoryPage()),
-                );
-              },
-            ),
-          ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SwitchListTile(
+                title: const Text('鏡頭小幫手'),
+                value: on,
+                onChanged: (value) async {
+                  await ParentSettings.setCameraEnabled(value);
+                  setState(() => on = value);
+                },
+              ),
+              const Text(cameraExplanation, style: TextStyle(fontSize: 14)),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.history),
+                label: const Text('讀書紀錄'),
+                onPressed: () {
+                  Navigator.pop(context);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const HistoryPage()),
+                  );
+                },
+              ),
+              const SizedBox(height: 8),
+              TextButton.icon(
+                icon: const Icon(Icons.bug_report_outlined),
+                label: const Text('測試模式（調整誤判用）'),
+                onPressed: () {
+                  Navigator.pop(context);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const TestModePage()),
+                  );
+                },
+              ),
+            ],
+          ),
         ),
         actions: [
           FilledButton(

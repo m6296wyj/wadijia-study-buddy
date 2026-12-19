@@ -8,10 +8,13 @@ import 'package:flutter/services.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 
 import 'face_reading.dart';
+import 'snapshot.dart';
 
 /// 用前鏡頭在手機上做臉部偵測，每張畫面的數值交給 [onSample]。
 ///
 /// - 不拍照、不錄影、不存檔、不上傳；每張畫面分析完就丟掉。
+///   唯一例外是家長開啟的「測試模式」：提醒播出時存一張小縮圖在裝置上
+///   （見 [SnapshotRequest]），給家長匯出來調整判斷用。
 /// - 不做身分辨識，只看臉在不在、頭的角度、眼睛開合。
 /// - 本身就是畫面上的鏡頭提示（App Store 要求使用鏡頭時要讓使用者知道）。
 /// - 鏡頭打不開（權限被拒等）時顯示提示，其他功能照常運作。
@@ -21,6 +24,7 @@ class CameraFaceSensor extends StatefulWidget {
     required this.onSample,
     this.showPreview = false,
     this.onStatus,
+    this.snapshot,
   });
 
   final void Function(FaceSample sample) onSample;
@@ -31,6 +35,9 @@ class CameraFaceSensor extends StatefulWidget {
 
   /// 鏡頭是否可用（false = 權限被拒或沒有鏡頭）。
   final void Function(bool available)? onStatus;
+
+  /// 測試模式：要一張目前畫面的小縮圖時使用。平常是 null。
+  final SnapshotRequest? snapshot;
 
   @override
   State<CameraFaceSensor> createState() => _CameraFaceSensorState();
@@ -203,6 +210,10 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
       _fpsWindow = now;
       if (_showStats && mounted) setState(() {});
     }
+    final shot = widget.snapshot;
+    if (shot != null && shot.wanted) {
+      shot.fulfill(() => thumbnailJpeg(image, _lastRotation));
+    }
     if (_busy || now.difference(_lastRun) < _interval) return;
     _busy = true;
     _lastRun = now;
@@ -217,7 +228,12 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
       final faces = await _detector.processImage(input);
       if (!mounted) return;
       _afterDetect(faces.isNotEmpty, base);
-      final sample = _read(faces);
+      final upright = _lastRotation % 180 == 0;
+      final sample = _read(
+        faces,
+        upright ? image.width : image.height,
+        upright ? image.height : image.width,
+      );
       _lastFace = sample.facePresent;
       _lastYaw = sample.yaw;
       _lastPitch = sample.pitch;
@@ -229,7 +245,7 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
     }
   }
 
-  FaceSample _read(List<Face> faces) {
+  FaceSample _read(List<Face> faces, int frameW, int frameH) {
     if (faces.isEmpty) return const FaceSample.none();
     // 畫面中最大的臉，通常是正在使用的孩子。
     final face = faces.reduce(
@@ -245,6 +261,12 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
       pitch: face.headEulerAngleX,
       leftEyeOpen: face.leftEyeOpenProbability,
       rightEyeOpen: face.rightEyeOpenProbability,
+      box: (
+        x: face.boundingBox.left / frameW,
+        y: face.boundingBox.top / frameH,
+        w: face.boundingBox.width / frameW,
+        h: face.boundingBox.height / frameH,
+      ),
     );
   }
 

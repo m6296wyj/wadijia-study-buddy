@@ -8,7 +8,10 @@ import '../../core/widgets/keep_screen_on.dart';
 import '../../services/voice/voice_coach.dart';
 import '../focus/camera/camera_face_sensor.dart';
 import '../focus/camera/face_reading.dart';
+import '../debug/test_log.dart';
+import '../focus/camera/snapshot.dart';
 import '../history/study_record.dart';
+import '../parent/parent_settings.dart';
 import 'calm_timer.dart';
 import 'study_watcher.dart';
 
@@ -41,6 +44,10 @@ class _StudySessionPageState extends State<StudySessionPage> {
   /// 給家長看的讀書紀錄：只記每秒的狀態種類和提醒次數，沒有影像。
   final _log = SessionLog();
 
+  /// 家長開啟測試模式時才有：每張畫面的數字、提醒時的小縮圖。
+  TestLog? _test;
+  SnapshotRequest? _snapshot;
+
   Timer? _ticker;
   late Duration _left = widget.duration;
   bool _onBreak = false;
@@ -52,11 +59,32 @@ class _StudySessionPageState extends State<StudySessionPage> {
     super.initState();
     _coach.init().then((_) => _coach.say('start'));
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+    _startTestLog();
+  }
+
+  Future<void> _startTestLog() async {
+    if (!await ParentSettings.testMode() || !mounted) return;
+    final log = await TestLog.start(
+      plannedMinutes: widget.duration.inMinutes,
+      device:
+          '${Theme.of(context).platform.name} '
+          '${MediaQuery.sizeOf(context).width.round()}x'
+          '${MediaQuery.sizeOf(context).height.round()}',
+    );
+    if (!mounted) {
+      await log.close();
+      return;
+    }
+    setState(() {
+      _test = log;
+      _snapshot = SnapshotRequest();
+    });
   }
 
   @override
   void dispose() {
     _ticker?.cancel();
+    _test?.close();
     _coach.dispose();
     super.dispose();
   }
@@ -64,6 +92,12 @@ class _StudySessionPageState extends State<StudySessionPage> {
   void _onSample(FaceSample sample) {
     _watcher.addSample(sample);
     final status = _watcher.status;
+    _test?.frame(
+      sample,
+      status: status.label,
+      baseYaw: _watcher.baseYaw,
+      basePitch: _watcher.basePitch,
+    );
     if (status != _status && mounted) setState(() => _status = status);
   }
 
@@ -110,6 +144,8 @@ class _StudySessionPageState extends State<StudySessionPage> {
       ),
     );
     _watcher.pause();
+    _test?.event(_left > Duration.zero ? 'end_early' : 'end');
+    _test?.close();
     setState(() {
       _finished = true;
       _left = Duration.zero;
@@ -142,10 +178,20 @@ class _StudySessionPageState extends State<StudySessionPage> {
     }
     // 提醒只用語音：孩子的眼睛在作業上，畫面不閃、不跳字。
     _coach.say(id);
+    _recordAlert(id);
+  }
+
+  /// 測試模式：記下提醒，並拍一張提醒當下的小縮圖。
+  Future<void> _recordAlert(String id) async {
+    final log = _test;
+    if (log == null) return;
+    final jpg = await _snapshot?.take();
+    await log.event(id, jpeg: jpg);
   }
 
   void _toggleBreak() {
     setState(() => _onBreak = !_onBreak);
+    _test?.event(_onBreak ? 'break' : 'resume');
     if (_onBreak) _log.breaks++;
     if (_onBreak) {
       _watcher.pause();
@@ -192,6 +238,7 @@ class _StudySessionPageState extends State<StudySessionPage> {
                           opacity: 0.5,
                           child: CameraFaceSensor(
                             onSample: _onSample,
+                            snapshot: _snapshot,
                             onStatus: (ok) {
                               if (mounted) setState(() => _cameraOk = ok);
                             },
