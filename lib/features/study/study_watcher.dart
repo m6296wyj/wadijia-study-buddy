@@ -85,6 +85,7 @@ class StudyWatcher {
     this.leftSeatLimit = const Duration(seconds: 30),
     this.lookAroundLimit = const Duration(seconds: 15),
     this.headUpLimit = const Duration(seconds: 20),
+    this.awayConfirm = const Duration(seconds: 20),
     this.atScreenLimit = const Duration(seconds: 12),
     this.screenPitch = 12,
     this.screenYaw = 20,
@@ -124,6 +125,9 @@ class StudyWatcher {
 
   /// 累積多久抬著頭才提醒（思考時會短暫抬頭，所以比轉頭長）。
   final Duration headUpLimit;
+
+  /// 看不到人多久才確定離開座位（計時暫停）。
+  final Duration awayConfirm;
 
   /// 累積多久一直看著平板才提醒。
   final Duration atScreenLimit;
@@ -268,6 +272,17 @@ class StudyWatcher {
       _State.sleepy => const StudyStatus('累了嗎？', StatusTone.warm),
       _State.unknown => const StudyStatus('找你中', StatusTone.neutral),
     };
+  }
+
+  /// 孩子確定離開座位多久了（看不到人超過 [awayConfirm] 才算）；
+  /// 沒離開是 Duration.zero。讀書頁用來暫停計時。
+  Duration get awayFor {
+    final lost = _lostAt;
+    if (_paused || _current != _State.leftSeat || lost == null) {
+      return Duration.zero;
+    }
+    final d = _now().difference(lost);
+    return d >= awayConfirm ? d : Duration.zero;
   }
 
   /// 推算出的寫作業時頭的左右角度；資料還不夠時是 null。

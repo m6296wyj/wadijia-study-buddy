@@ -638,6 +638,30 @@ void main() {
     });
   });
 
+  group('離開座位時計時暫停', () {
+    test('看不到人 20 秒以上才算離開；回來就恢復', () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, facing, const Duration(seconds: 40));
+        feed(async, w, const FaceSample.none(), const Duration(seconds: 10));
+        expect(w.awayFor, Duration.zero);
+        feed(async, w, const FaceSample.none(), const Duration(seconds: 20));
+        expect(w.awayFor, greaterThanOrEqualTo(const Duration(seconds: 20)));
+        feed(async, w, writing, const Duration(seconds: 3));
+        expect(w.awayFor, Duration.zero);
+      });
+    });
+
+    test('擦橡皮擦、翻頁（臉不見幾秒）不暫停', () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, writing, const Duration(seconds: 40));
+        feed(async, w, const FaceSample.none(), const Duration(seconds: 5));
+        expect(w.awayFor, Duration.zero);
+      });
+    });
+  });
+
   group('一直看著平板', () {
     // MediaPipe：寫字時頭比「對著鏡頭」低、眼睛往下看。
     const mpWrite = FaceSample(

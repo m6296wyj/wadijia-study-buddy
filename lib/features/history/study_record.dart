@@ -13,6 +13,9 @@ enum Moment {
   /// 孩子按了「休息一下」。
   resting('r'),
 
+  /// 離開座位（計時暫停）。
+  away('a'),
+
   /// 看不到、鏡頭沒開、剛開始還在找人。
   unknown('u');
 
@@ -133,6 +136,7 @@ class SessionLog {
   static List<Moment> toMinutes(List<Moment> seconds) {
     const priority = [
       Moment.drifting,
+      Moment.away,
       Moment.focused,
       Moment.resting,
       Moment.unknown,

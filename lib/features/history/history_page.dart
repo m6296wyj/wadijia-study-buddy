@@ -214,6 +214,7 @@ Color momentColor(Moment m) => switch (m) {
   Moment.focused => const Color(0xFF7FBF8E),
   Moment.drifting => const Color(0xFFE3C27A),
   Moment.resting => const Color(0xFF9DB7D5),
+  Moment.away => const Color(0xFFC4B5DA),
   Moment.unknown => const Color(0xFFD5D9E0),
 };
 
@@ -221,6 +222,7 @@ String momentLabel(Moment m) => switch (m) {
   Moment.focused => '專心',
   Moment.drifting => '分心',
   Moment.resting => '休息',
+  Moment.away => '離開',
   Moment.unknown => '看不到',
 };
 

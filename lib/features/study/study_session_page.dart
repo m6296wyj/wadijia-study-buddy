@@ -51,6 +51,9 @@ class _StudySessionPageState extends State<StudySessionPage> {
   Timer? _ticker;
   late Duration _left = widget.duration;
   bool _onBreak = false;
+
+  /// 孩子離開座位，計時暫停中。
+  bool _away = false;
   bool _finished = false;
   bool _cameraOk = true;
 
@@ -114,6 +117,26 @@ class _StudySessionPageState extends State<StudySessionPage> {
     if (_onBreak) {
       _log.second(Moment.resting);
       return;
+    }
+    // 離開座位：計時停下來。確定離開前等的那段時間也補回去。
+    final away = _watcher.awayFor;
+    if (away > Duration.zero) {
+      if (!_away) {
+        final refund = away < widget.duration - _left
+            ? away
+            : widget.duration - _left;
+        setState(() {
+          _away = true;
+          _left += refund;
+        });
+        _test?.event('away_pause');
+      }
+      _log.second(Moment.away);
+      return;
+    }
+    if (_away) {
+      setState(() => _away = false);
+      _test?.event('away_resume');
     }
     _log.second(_momentNow());
     setState(() => _left -= const Duration(seconds: 1));
@@ -211,9 +234,11 @@ class _StudySessionPageState extends State<StudySessionPage> {
         cameraOk: _cameraOk,
       );
     }
-    final status = _cameraOk
-        ? _status
-        : const StudyStatus('鏡頭沒開', StatusTone.neutral);
+    final status = !_cameraOk
+        ? const StudyStatus('鏡頭沒開', StatusTone.neutral)
+        : _away
+        ? const StudyStatus('等你回來・計時暫停', StatusTone.warm)
+        : _status;
     return KeepScreenOn(
       child: Theme(
         data: buildKidsTheme(
@@ -261,7 +286,7 @@ class _StudySessionPageState extends State<StudySessionPage> {
                               CalmTimer(
                                 total: widget.duration,
                                 left: _left,
-                                paused: _onBreak,
+                                paused: _onBreak || _away,
                                 size: ring,
                               ),
                               // 讀書中不放角色圖：畫面越安靜越不會分心。
