@@ -86,6 +86,7 @@ class StudyWatcher {
     this.headUpLimit = const Duration(seconds: 20),
     this.sleepyLimit = const Duration(seconds: 10),
     this.headDownLimit = const Duration(minutes: 3),
+    this.headDownLimitTracked = const Duration(seconds: 15),
     this.maxYaw = 15,
     this.maxPitchUp = 10,
     this.lookingDownPitch = -15,
@@ -123,6 +124,9 @@ class StudyWatcher {
 
   /// 低頭後偵測不到臉，多久內仍當作在寫作業。
   final Duration headDownLimit;
+
+  /// 同上，但偵測器是 MediaPipe（頭很低也追得到臉）時用。
+  final Duration headDownLimitTracked;
 
   /// 頭左右偏離寫作業的方向幾度算「轉向旁邊」（用最近 1.5 秒的中位數）。
   /// 實測：坐好時約 ±5 度內跳動；轉頭時在 22～52 度之間跳動，
@@ -387,8 +391,12 @@ class StudyWatcher {
         _lostAt = now;
         _lostAs = _reasonForLoss();
       }
-      if (_lostAs == _State.headDown &&
-          now.difference(_lostAt!) > headDownLimit) {
+      // MediaPipe 頭很低也追得到臉，臉不見多半是人真的不在（或鏡頭被移開），
+      // 所以只給很短的寬限。
+      final limit = _lastFace?.lookDown != null
+          ? headDownLimitTracked
+          : headDownLimit;
+      if (_lostAs == _State.headDown && now.difference(_lostAt!) > limit) {
         return _State.leftSeat;
       }
       return _lostAs!;
@@ -430,7 +438,13 @@ class StudyWatcher {
       return _State.lookingAround;
     }
     // 低頭寫字偵測不到臉。
-    if (_lookingDown(last.pitch) || _eyesDown(last)) return _State.headDown;
+    if (last.lookDown != null) {
+      // MediaPipe：只有頭真的低到門檻以下才算低頭寫字，不看學到的角度。
+      final pitch = last.pitch;
+      if (pitch != null && pitch < lookingDownPitch) return _State.headDown;
+      return _State.leftSeat;
+    }
+    if (_lookingDown(last.pitch)) return _State.headDown;
     return _State.leftSeat;
   }
 

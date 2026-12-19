@@ -598,13 +598,42 @@ void main() {
       });
     });
 
-    test('眼睛往下看時臉不見了，當成低頭寫字', () {
+    // MediaPipe 寫字中的樣子（有 lookDown 這個數字）。
+    const mpWriting = FaceSample(
+      facePresent: true,
+      yaw: 0,
+      pitch: -8,
+      leftEyeOpen: 0.5,
+      rightEyeOpen: 0.5,
+      lookDown: 0.5,
+    );
+
+    test('鏡頭轉去照天花板（臉不見），不會一直說在讀書', () {
       fakeAsync((async) {
         final w = build(async);
-        feed(async, w, facing, const Duration(seconds: 30));
-        feed(async, w, eyesOnPaper, const Duration(seconds: 3));
-        feed(async, w, gone, const Duration(seconds: 60));
-        expect(alerts, isNot(contains(StudyAlert.leftSeat)));
+        feed(async, w, mpWriting, const Duration(seconds: 30));
+        feed(async, w, gone, const Duration(seconds: 70));
+        expect(w.status.label, isNot('寫作業中'));
+        expect(alerts, contains(StudyAlert.leftSeat));
+      });
+    });
+
+    test('頭低到門檻以下才不見，先當成低頭寫字一小段時間', () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, mpWriting, const Duration(seconds: 30));
+        const veryLow = FaceSample(
+          facePresent: true,
+          yaw: 0,
+          pitch: -30,
+          leftEyeOpen: 0.5,
+          rightEyeOpen: 0.5,
+          lookDown: 0.5,
+        );
+        feed(async, w, veryLow, const Duration(seconds: 2));
+        feed(async, w, gone, const Duration(seconds: 10));
+        expect(w.status.label, '寫作業中');
+        expect(alerts, isEmpty);
       });
     });
   });
