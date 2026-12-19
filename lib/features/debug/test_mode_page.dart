@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../services/voice/voice_coach.dart';
 import '../parent/parent_settings.dart';
 import 'test_log.dart';
 
@@ -25,6 +26,30 @@ class _TestModePageState extends State<TestModePage> {
   bool? _on;
   int _count = 0;
   bool _busy = false;
+  final _coach = VoiceCoach();
+  late final Future<void> _coachReady = _coach.init();
+  String? _voiceNote;
+
+  @override
+  void dispose() {
+    _coach.dispose();
+    super.dispose();
+  }
+
+  /// 試聽提醒語音：確認這台裝置播得出聲音（音量、藍牙）。
+  Future<void> _tryVoice() async {
+    try {
+      await _coachReady;
+      if (!_coach.recorded.contains('looking_around')) {
+        setState(() => _voiceNote = '找不到語音檔');
+        return;
+      }
+      await _coach.say('looking_around');
+      if (mounted) setState(() => _voiceNote = '有播放。沒聽到請檢查媒體音量和藍牙');
+    } catch (e) {
+      if (mounted) setState(() => _voiceNote = '播放失敗：$e');
+    }
+  }
 
   @override
   void initState() {
@@ -127,6 +152,17 @@ class _TestModePageState extends State<TestModePage> {
                   value: on,
                   onChanged: _toggle,
                 ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.volume_up),
+                  label: const Text('試聽提醒語音'),
+                  onPressed: _tryVoice,
+                ),
+                if (_voiceNote != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(_voiceNote!, textAlign: TextAlign.center),
+                  ),
                 const SizedBox(height: 12),
                 const Text(testModeExplanation),
                 const SizedBox(height: 24),
