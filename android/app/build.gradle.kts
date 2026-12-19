@@ -24,7 +24,7 @@ android {
         applicationId = "tw.zeroegg.kids_ai_learn"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        minSdk = 28 // MediaPipe 需要 Android 9 以上
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

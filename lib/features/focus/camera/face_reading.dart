@@ -6,6 +6,7 @@ class FaceSample {
     this.pitch,
     this.leftEyeOpen,
     this.rightEyeOpen,
+    this.lookDown,
     this.box,
   });
 
@@ -22,6 +23,10 @@ class FaceSample {
   /// 眼睛睜開的機率 0～1。
   final double? leftEyeOpen;
   final double? rightEyeOpen;
+
+  /// 眼睛往下看的程度 0～1（只有 MediaPipe 有；ML Kit 是 null）。
+  /// 低頭寫字時眼皮會垂下，眼睛「睜開程度」變小，靠這個分辨是往下看還是閉眼。
+  final double? lookDown;
 
   /// 臉在畫面裡的位置和大小，以畫面寬高為 1 的比例（左、上、寬、高）。
   /// 用來判斷離太遠、太近、偏到邊邊；也寫進測試紀錄。

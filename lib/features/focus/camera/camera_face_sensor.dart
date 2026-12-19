@@ -5,8 +5,8 @@ import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 
+import 'face_engine.dart';
 import 'face_reading.dart';
 import 'snapshot.dart';
 
@@ -15,7 +15,8 @@ import 'snapshot.dart';
 /// - 不拍照、不錄影、不存檔、不上傳；每張畫面分析完就丟掉。
 ///   唯一例外是家長開啟的「測試模式」：提醒播出時存一張小縮圖在裝置上
 ///   （見 [SnapshotRequest]），給家長匯出來調整判斷用。
-/// - 不做身分辨識，只看臉在不在、頭的角度、眼睛開合。
+/// - 不做身分辨識，只看臉在不在、頭的角度、眼睛開合與往下看。
+/// - 偵測用 MediaPipe Face Landmarker（見 [FaceEngine]），失敗時退回 ML Kit。
 /// - 本身就是畫面上的鏡頭提示（App Store 要求使用鏡頭時要讓使用者知道）。
 /// - 鏡頭打不開（權限被拒等）時顯示提示，其他功能照常運作。
 class CameraFaceSensor extends StatefulWidget {
@@ -50,13 +51,9 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
   /// 每秒分析約 3 張就夠，省電。
   static const _interval = Duration(milliseconds: 333);
 
-  final _detector = FaceDetector(
-    options: FaceDetectorOptions(
-      enableClassification: true, // 眼睛開合機率
-      performanceMode: FaceDetectorMode.fast,
-      minFaceSize: 0.15,
-    ),
-  );
+  /// MediaPipe（開不起來時退回 ML Kit），建立好之前的畫面直接跳過。
+  FaceEngine? _engine;
+  final Future<FaceEngine> _engineReady = FaceEngine.create();
 
   CameraController? _controller;
   CameraDescription? _camera;
@@ -100,6 +97,14 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
     WidgetsBinding.instance.addObserver(this);
     _myTurn = _queue;
     _queue = _released.future;
+    _engineReady.then((e) {
+      if (mounted) {
+        _engine = e;
+        _log('偵測器：${e.name}');
+      } else {
+        e.close();
+      }
+    });
     _start();
   }
 
@@ -108,7 +113,7 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
     WidgetsBinding.instance.removeObserver(this);
     _close();
     final closing = _lastClose;
-    _detector.close();
+    _engineReady.then((e) => e.close());
     // 鏡頭完全釋放後才讓下一個畫面使用。
     closing.whenComplete(() {
       if (!_released.isCompleted) _released.complete();
@@ -220,20 +225,13 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
     try {
       final camera = _camera;
       final controller = _controller;
-      if (camera == null || controller == null) return;
+      final engine = _engine;
+      if (camera == null || controller == null || engine == null) return;
       final base = _defaultRotation(controller, camera);
       _lastRotation = _pickRotation(base);
-      final input = _toInputImage(image, _lastRotation);
-      if (input == null) return;
-      final faces = await _detector.processImage(input);
+      final sample = await engine.analyse(image, _lastRotation);
       if (!mounted) return;
-      _afterDetect(faces.isNotEmpty, base);
-      final upright = _lastRotation % 180 == 0;
-      final sample = _read(
-        faces,
-        upright ? image.width : image.height,
-        upright ? image.height : image.width,
-      );
+      _afterDetect(sample.facePresent, base);
       _lastFace = sample.facePresent;
       _lastYaw = sample.yaw;
       _lastPitch = sample.pitch;
@@ -243,31 +241,6 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
     } finally {
       _busy = false;
     }
-  }
-
-  FaceSample _read(List<Face> faces, int frameW, int frameH) {
-    if (faces.isEmpty) return const FaceSample.none();
-    // 畫面中最大的臉，通常是正在使用的孩子。
-    final face = faces.reduce(
-      (a, b) =>
-          a.boundingBox.width * a.boundingBox.height >=
-              b.boundingBox.width * b.boundingBox.height
-          ? a
-          : b,
-    );
-    return FaceSample(
-      facePresent: true,
-      yaw: face.headEulerAngleY,
-      pitch: face.headEulerAngleX,
-      leftEyeOpen: face.leftEyeOpenProbability,
-      rightEyeOpen: face.rightEyeOpenProbability,
-      box: (
-        x: face.boundingBox.left / frameW,
-        y: face.boundingBox.top / frameH,
-        w: face.boundingBox.width / frameW,
-        h: face.boundingBox.height / frameH,
-      ),
-    );
   }
 
   static const _orientations = {
@@ -321,63 +294,6 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
     }
   }
 
-  /// 把相機畫面轉成偵測器的輸入。
-  InputImage? _toInputImage(CameraImage image, int rotationDegrees) {
-    final rotation = InputImageRotationValue.fromRawValue(rotationDegrees);
-    if (rotation == null) return null;
-
-    if (Platform.isAndroid) {
-      final bytes = image.planes.length == 1
-          ? image.planes.first.bytes
-          : _yuv420ToNv21(image);
-      return InputImage.fromBytes(
-        bytes: bytes,
-        metadata: InputImageMetadata(
-          size: Size(image.width.toDouble(), image.height.toDouble()),
-          rotation: rotation,
-          format: InputImageFormat.nv21,
-          bytesPerRow: image.width,
-        ),
-      );
-    }
-    final format = InputImageFormatValue.fromRawValue(image.format.raw);
-    if (format != InputImageFormat.bgra8888 || image.planes.length != 1) {
-      return null;
-    }
-    final plane = image.planes.first;
-    return InputImage.fromBytes(
-      bytes: plane.bytes,
-      metadata: InputImageMetadata(
-        size: Size(image.width.toDouble(), image.height.toDouble()),
-        rotation: rotation,
-        format: format!,
-        bytesPerRow: plane.bytesPerRow,
-      ),
-    );
-  }
-
-  /// 有些 Android 裝置即使要求 NV21，仍給三個平面（YUV_420_888），自己轉。
-  static Uint8List _yuv420ToNv21(CameraImage image) {
-    final w = image.width, h = image.height;
-    final y = image.planes[0], u = image.planes[1], v = image.planes[2];
-    final out = Uint8List(w * h * 3 ~/ 2);
-    var i = 0;
-    for (var row = 0; row < h; row++) {
-      out.setRange(i, i + w, y.bytes, row * y.bytesPerRow);
-      i += w;
-    }
-    final uvPixel = u.bytesPerPixel ?? 1;
-    for (var row = 0; row < h ~/ 2; row++) {
-      for (var col = 0; col < w ~/ 2; col++) {
-        final vi = row * v.bytesPerRow + col * (v.bytesPerPixel ?? uvPixel);
-        final ui = row * u.bytesPerRow + col * uvPixel;
-        out[i++] = v.bytes[vi];
-        out[i++] = u.bytes[ui];
-      }
-    }
-    return out;
-  }
-
   static bool _landscape(BuildContext context) =>
       MediaQuery.orientationOf(context) == Orientation.landscape;
 
@@ -417,7 +333,7 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
                         color: Colors.black54,
                         padding: const EdgeInsets.all(4),
                         child: Text(
-                          '畫面 $_fps/秒\n臉 ${_lastFace ? '有' : '無'}\n左右 ${_lastYaw?.round() ?? '-'}°',
+                          '${_engine?.name ?? '-'} $_fps/秒\n臉 ${_lastFace ? '有' : '無'}\n左右 ${_lastYaw?.round() ?? '-'}°\n上下 ${_lastPitch?.round() ?? '-'}°',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 12,

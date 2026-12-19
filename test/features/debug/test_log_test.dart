@@ -52,10 +52,10 @@ void main() {
     expect(
       csv[2],
       contains(
-        ',1,3.2,-10.5,0.12,0.90,0.300,0.200,0.250,0.330,寫作業中,2.0,-11.0,',
+        ',1,3.2,-10.5,0.12,0.90,,0.300,0.200,0.250,0.330,寫作業中,2.0,-11.0,',
       ),
     );
-    expect(csv[3], contains(',0,,,,,,,,,寫作業中,,,'));
+    expect(csv[3], contains(',0,,,,,,,,,,寫作業中,,,'));
     expect(csv[4], matches(RegExp(r'left_seat:shot_.*_left_seat\.jpg$')));
     final shots = log.dir.listSync().where((f) => f.path.endsWith('.jpg'));
     expect(shots.length, 1);

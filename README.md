@@ -4,8 +4,8 @@
 
 ## 技術棧
 
-- Flutter 3.41 / Dart（iOS、Android）
-- 前鏡頭 + Google ML Kit 臉部偵測（在裝置上判斷，不上傳）
+- Flutter 3.47.9 / Dart（iOS、Android）。MediaPipe 需要 3.47 以上；這台 Mac 另外裝在 `~/development/flutter-3.47.9`，Homebrew 的 flutter 不動
+- 前鏡頭 + Google MediaPipe Face Landmarker（`mediapipe_vision`，在裝置上判斷，不上傳）；開不起來時退回 ML Kit。模型清單在 `pubspec.yaml` 的 `hooks`，改了要跑 `dart run mediapipe_core:bundle_models`
 - 語音提醒是預先錄好的 mp3（離線播放）
 
 ## 快速開始
@@ -66,7 +66,7 @@ VOICE=粟01 SPEED=0.9 ./tool/generate_voice_gpu.sh --force
 
 ## 鏡頭與隱私
 
-- 使用 Google ML Kit 臉部偵測，**在裝置上即時分析，不拍照、不錄影、不存影像、不上傳、不做身分辨識**。
+- 使用 Google MediaPipe 臉部偵測（備援：ML Kit），**在裝置上即時分析，不拍照、不錄影、不存影像、不上傳、不做身分辨識**。
 - 第一次開啟 app 會請家長決定是否開啟，開啟需通過家長驗證；之後可在首頁右上角「家長設定」更改。
 - 使用時畫面右上角顯示鏡頭畫面。
 - Android 已移除相機套件預設的錄音與儲存權限。

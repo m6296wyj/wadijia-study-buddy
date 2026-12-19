@@ -89,6 +89,7 @@ class StudyWatcher {
     this.maxYaw = 15,
     this.maxPitchUp = 10,
     this.lookingDownPitch = -15,
+    this.eyesDownAt = 0.35,
     this.repeatEvery = const Duration(seconds: 45),
     this.maxRepeats = 2,
     this.backAfter = const Duration(seconds: 3),
@@ -135,6 +136,10 @@ class StudyWatcher {
 
   /// 臉消失前頭的上下角度低於這個值，算低頭寫字（ML Kit：負值是低頭）。
   final double lookingDownPitch;
+
+  /// MediaPipe 的「眼睛往下看」高於這個值，眼睛看起來閉著也算在看作業。
+  /// 實測低頭寫字約 0.4～0.5；是起始值，之後看測試紀錄調整。
+  final double eyesDownAt;
 
   /// 提醒後還沒回來，隔多久再提醒。
   final Duration repeatEvery;
@@ -394,7 +399,9 @@ class StudyWatcher {
     _smooth(s, now);
 
     // 低頭看作業時眼皮會垂下，看起來像閉眼，不算想睡。
-    if (s.eyesClosed && !_lookingDown(s.pitch)) return _State.sleepy;
+    if (s.eyesClosed && !_lookingDown(s.pitch) && !_eyesDown(s)) {
+      return _State.sleepy;
+    }
     if (_turnedAway()) return _State.lookingAround;
     if (_headUp()) return _State.headUp;
     return _State.focused;
@@ -423,7 +430,7 @@ class StudyWatcher {
       return _State.lookingAround;
     }
     // 低頭寫字偵測不到臉。
-    if (_lookingDown(last.pitch)) return _State.headDown;
+    if (_lookingDown(last.pitch) || _eyesDown(last)) return _State.headDown;
     return _State.leftSeat;
   }
 
@@ -439,6 +446,9 @@ class StudyWatcher {
     final base = _basePitch;
     return base != null && base < 0 && pitch <= base + 3;
   }
+
+  /// 眼睛往下看（MediaPipe 才有這個數字）：眼皮垂下是因為在看作業，不是閉眼。
+  bool _eyesDown(FaceSample s) => (s.lookDown ?? 0) >= eyesDownAt;
 
   bool _turnedAway() {
     final yaw = _smoothYaw;

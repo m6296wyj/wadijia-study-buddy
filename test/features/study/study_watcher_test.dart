@@ -561,6 +561,54 @@ void main() {
     });
   });
 
+  group('MediaPipe 的「眼睛往下看」', () {
+    // 頭幾乎沒低（平板很低或孩子坐很直），只有眼睛往下看紙。
+    const eyesOnPaper = FaceSample(
+      facePresent: true,
+      yaw: 0,
+      pitch: 3,
+      leftEyeOpen: 0.15,
+      rightEyeOpen: 0.15,
+      lookDown: 0.5,
+    );
+    const eyesShut = FaceSample(
+      facePresent: true,
+      yaw: 0,
+      pitch: 3,
+      leftEyeOpen: 0.05,
+      rightEyeOpen: 0.05,
+      lookDown: 0.05,
+    );
+
+    test('頭沒低、眼睛往下看紙，不算想睡', () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, facing, const Duration(seconds: 30));
+        feed(async, w, eyesOnPaper, const Duration(seconds: 60));
+        expect(alerts, isNot(contains(StudyAlert.sleepy)));
+      });
+    });
+
+    test('眼睛真的閉著（沒往下看），還是算想睡', () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, facing, const Duration(seconds: 30));
+        feed(async, w, eyesShut, const Duration(seconds: 12));
+        expect(alerts, contains(StudyAlert.sleepy));
+      });
+    });
+
+    test('眼睛往下看時臉不見了，當成低頭寫字', () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, facing, const Duration(seconds: 30));
+        feed(async, w, eyesOnPaper, const Duration(seconds: 3));
+        feed(async, w, gone, const Duration(seconds: 60));
+        expect(alerts, isNot(contains(StudyAlert.leftSeat)));
+      });
+    });
+  });
+
   test('回來之後 90 秒內不再提醒，不會一直循環', () {
     fakeAsync((async) {
       final w = build(async);

@@ -39,7 +39,7 @@ class TestLog {
     final csv = File('${dir.path}/frames.csv').openWrite();
     csv.writeln('# 開始 ${now.toIso8601String()} 設定 $plannedMinutes 分鐘 $device');
     csv.writeln(
-      'sec,clock,face,yaw,pitch,eye_l,eye_r,box_x,box_y,box_w,box_h,'
+      'sec,clock,face,yaw,pitch,eye_l,eye_r,look_down,box_x,box_y,box_w,box_h,'
       'status,base_yaw,base_pitch,event',
     );
     return TestLog._(dir, csv, now);
@@ -75,6 +75,7 @@ class TestLog {
         _n(s.pitch),
         _n(s.leftEyeOpen, 2),
         _n(s.rightEyeOpen, 2),
+        _n(s.lookDown, 2),
         _n(b?.x, 3),
         _n(b?.y, 3),
         _n(b?.w, 3),
@@ -97,7 +98,7 @@ class TestLog {
       await File('${dir.path}/$file').writeAsBytes(jpeg);
       note = '$name:$file';
     }
-    _csv.writeln('${_sec(now)},${_clock(now)},,,,,,,,,,,,,$note');
+    _csv.writeln('${_sec(now)},${_clock(now)},,,,,,,,,,,,,,$note');
   }
 
   Future<void> close() async {
