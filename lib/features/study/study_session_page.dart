@@ -235,10 +235,17 @@ class _StudySessionPageState extends State<StudySessionPage> {
                         top: 8,
                         right: 4,
                         child: Opacity(
-                          opacity: 0.5,
+                          opacity: 0.7,
                           child: CameraFaceSensor(
                             onSample: _onSample,
                             snapshot: _snapshot,
+                            extraStats: () {
+                              String n(double? v) =>
+                                  v == null ? '-' : '${v.round()}°';
+                              return '寫字姿勢 左右 ${n(_watcher.baseYaw)} '
+                                  '上下 ${n(_watcher.basePitch)}\n'
+                                  '判斷：${_status.label}';
+                            },
                             onStatus: (ok) {
                               if (mounted) setState(() => _cameraOk = ok);
                             },

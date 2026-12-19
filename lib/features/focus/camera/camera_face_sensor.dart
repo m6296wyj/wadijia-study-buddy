@@ -26,6 +26,7 @@ class CameraFaceSensor extends StatefulWidget {
     this.showPreview = false,
     this.onStatus,
     this.snapshot,
+    this.extraStats,
   });
 
   final void Function(FaceSample sample) onSample;
@@ -39,6 +40,9 @@ class CameraFaceSensor extends StatefulWidget {
 
   /// 測試模式：要一張目前畫面的小縮圖時使用。平常是 null。
   final SnapshotRequest? snapshot;
+
+  /// 診斷資訊多顯示的一行（例如判斷器學到的寫字姿勢）。
+  final String Function()? extraStats;
 
   @override
   State<CameraFaceSensor> createState() => _CameraFaceSensorState();
@@ -77,13 +81,21 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
   bool _restartPending = false;
 
   // 診斷用：長按鏡頭畫面顯示。
-  bool _showStats = false;
+  /// 診斷資訊開關。在擺放頁長按鏡頭畫面打開後，讀書倒數頁也會顯示
+  /// （整個 app 執行期間記住，關掉 app 就恢復關閉）。
+  static final showStats = ValueNotifier<bool>(false);
+  bool get _showStats => showStats.value;
+  FaceSample? _lastSample;
   int _framesThisSecond = 0;
   int _fps = 0;
   bool _lastFace = false;
   double? _lastYaw;
   double? _lastPitch;
   DateTime _fpsWindow = DateTime.now();
+
+  void _onStatsToggled() {
+    if (mounted) setState(() {});
+  }
 
   void _log(String message) {
     if (kDebugMode) {
@@ -97,6 +109,7 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
     WidgetsBinding.instance.addObserver(this);
     _myTurn = _queue;
     _queue = _released.future;
+    showStats.addListener(_onStatsToggled);
     _engineReady.then((e) {
       if (mounted) {
         _engine = e;
@@ -111,6 +124,7 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    showStats.removeListener(_onStatsToggled);
     _close();
     final closing = _lastClose;
     _engineReady.then((e) => e.close());
@@ -235,6 +249,7 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
       final sample = await engine.analyse(image, _lastRotation);
       if (!mounted) return;
       await _afterDetect(sample.facePresent, base, image, engine, now);
+      _lastSample = sample;
       _lastFace = sample.facePresent;
       _lastYaw = sample.yaw;
       _lastPitch = sample.pitch;
@@ -317,6 +332,22 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
 
   static const _probeEvery = Duration(seconds: 4);
 
+  /// 診斷文字：偵測器、每秒幾張、臉、角度、眼睛。
+  String _statsText() {
+    final s = _lastSample;
+    String n(double? v, [int d = 0]) => v == null ? '-' : v.toStringAsFixed(d);
+    final eye = s == null || s.leftEyeOpen == null
+        ? '-'
+        : '${n(s.leftEyeOpen, 2)}/${n(s.rightEyeOpen, 2)}';
+    return [
+      '${_engine?.name ?? '-'}  $_fps 張/秒  轉$_lastRotation°',
+      '臉 ${_lastFace ? '有' : '無'}',
+      '左右 ${n(_lastYaw)}°  上下 ${n(_lastPitch)}°',
+      '睜眼 $eye  往下看 ${n(s?.lookDown, 2)}',
+      if (widget.extraStats != null) widget.extraStats!(),
+    ].join('\n');
+  }
+
   static bool _landscape(BuildContext context) =>
       MediaQuery.orientationOf(context) == Orientation.landscape;
 
@@ -329,7 +360,7 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
           controller.value.isInitialized) {
         return GestureDetector(
           // 長按顯示診斷資訊（每秒收到幾張畫面、有沒有偵測到臉）。
-          onLongPress: () => setState(() => _showStats = !_showStats),
+          onLongPress: () => setState(() => showStats.value = !_showStats),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(20),
             child: AspectRatio(
@@ -356,7 +387,7 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
                         color: Colors.black54,
                         padding: const EdgeInsets.all(4),
                         child: Text(
-                          '${_engine?.name ?? '-'} $_fps/秒\n臉 ${_lastFace ? '有' : '無'}\n左右 ${_lastYaw?.round() ?? '-'}°\n上下 ${_lastPitch?.round() ?? '-'}°',
+                          _statsText(),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 12,
@@ -385,11 +416,40 @@ class _CameraFaceSensorState extends State<CameraFaceSensor>
       _Status.running => (Icons.videocam, '小幫手陪你'),
       _Status.unavailable => (Icons.videocam_off, '鏡頭未開啟'),
     };
+    final chip = Tooltip(
+      message: '鏡頭只在平板上判斷你有沒有在專心寫作業，不會拍照或錄影',
+      child: Chip(avatar: Icon(icon, size: 18), label: Text(label)),
+    );
     return Padding(
       padding: const EdgeInsets.only(right: 12),
-      child: Tooltip(
-        message: '鏡頭只在平板上判斷你有沒有在專心寫作業，不會拍照或錄影',
-        child: Chip(avatar: Icon(icon, size: 18), label: Text(label)),
+      child: GestureDetector(
+        // 長按小標籤也能開關診斷資訊。
+        onLongPress: () => setState(() => showStats.value = !_showStats),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            chip,
+            if (_showStats)
+              Container(
+                margin: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.black87,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  _statsText(),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    height: 1.35,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
