@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MediaPipe 寫字偵測實驗</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f8,#12161c);--ink:light-dark(#111,#eee);--card:light-dark(#fff,#1c222b);--ok:#3a9a5b;--warn:#d39b23;--off:#8a94a6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"PingFang TC",sans-serif}
+main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;padding:16px;max-width:1300px;margin:auto}
+@media(max-width:800px){main{grid-template-columns:1fr}}
+.stage{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:4/3;max-height:75vh;margin:auto}
+#rotate{display:none;background:#d39b23;color:#000;padding:10px 16px;border-radius:10px;margin:8px 16px;font-weight:600}
+@media(orientation:portrait) and (max-width:800px){#rotate{display:block}}
+label.opt{display:block;margin-top:8px;font-size:14px}
+video,canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.verdict{font-size:34px;font-weight:700;padding:14px 18px;border-radius:14px;background:var(--card);margin-bottom:12px}
+.verdict small{display:block;font-size:14px;font-weight:400;opacity:.75}
+.card{background:var(--card);border-radius:14px;padding:12px 16px;margin-bottom:12px}
+table{width:100%;border-collapse:collapse}td{padding:3px 0}td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.bar{height:8px;border-radius:4px;background:var(--off);opacity:.3;position:relative}.bar i{position:absolute;inset:0 auto 0 0;border-radius:4px;background:var(--ok);opacity:1}
+button{font:inherit;padding:10px 16px;border-radius:10px;border:0;background:#1f6feb;color:#fff;cursor:pointer;margin:4px 6px 4px 0}
+button.sec{background:var(--off)}
+#status{opacity:.8}
+h1{font-size:20px;margin:16px 16px 0}
+</style>
+</head>
+<body>
+<h1>MediaPipe 寫字偵測實驗</h1>
+<div id="rotate">請把手機橫放：直立時鏡頭太窄，頭和手很難同時入鏡。</div>
+<p style="margin:4px 16px" id="status">載入模型中…（第一次需要下載約 10 MB）</p>
+<main>
+  <div>
+    <div class="stage"><video id="video" playsinline muted></video><canvas id="overlay"></canvas></div>
+    <div class="card" style="margin-top:12px">
+      <button id="start">開啟鏡頭</button>
+      <button id="rec" class="sec" disabled>開始記錄</button>
+      <label class="opt"><input type="checkbox" id="shots"> 每 5 秒拍一張小縮圖（約 200×150）傳回電腦，讓 Claude 看圖判斷孩子當下在做什麼，用來對答案。分析完就刪除。</label>
+      <div style="margin-top:6px;font-size:13px;opacity:.75">記錄時每 0.1 秒一行數字，每 30 秒自動傳回電腦一次，中途斷掉也不會全部遺失。沒勾縮圖時，影像只在手機上分析，不上傳、不存檔。</div>
+    </div>
+  </div>
+  <div>
+    <div class="verdict" id="verdict">—<small>開啟鏡頭後，低頭在紙上寫字看看</small></div>
+    <div class="card"><b>臉（Face Landmarker）</b>
+      <table>
+        <tr><td>看得到臉</td><td id="face">-</td></tr>
+        <tr><td>左右轉頭（度）</td><td id="yaw">-</td></tr>
+        <tr><td>上下（度，負＝低頭）</td><td id="pitch">-</td></tr>
+        <tr><td>閉眼 左／右</td><td id="blink">-</td></tr>
+        <tr><td>眼睛往下看 左／右</td><td id="lookdown">-</td></tr>
+      </table>
+    </div>
+    <div class="card"><b>手（Hand Landmarker）</b>
+      <table>
+        <tr><td>看到幾隻手</td><td id="hands">-</td></tr>
+        <tr><td>握筆姿勢（拇指食指靠近）</td><td id="grip">-</td></tr>
+        <tr><td>筆尖附近的小動作（最近 2 秒）</td><td id="motion">-</td></tr>
+        <tr><td>手在臉的下方</td><td id="below">-</td></tr>
+      </table>
+    </div>
+    <div class="card"><b>各訊號一段時間內的比例（最近 10 秒）</b>
+      <div id="ratios"></div>
+    </div>
+  </div>
+</main>
+<script type="module">
+import {FilesetResolver, FaceLandmarker, HandLandmarker, DrawingUtils}
+  from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+
+const $ = id => document.getElementById(id);
+let frames = 0, delegate = '';
+// 把狀況回報給電腦（只有文字，沒有影像），方便遠端除錯。
+const report = msg => fetch('log', {method: 'POST', body: `${new Date().toISOString()} ${navigator.userAgent} delegate=${delegate} frames=${frames} ${msg}`}).catch(() => {});
+const fail = (where, e) => { $('status').textContent = `出錯了（${where}）：${e?.message || e}`; report(`ERROR ${where}: ${e?.stack || e}`); };
+addEventListener('error', e => fail('頁面', e.error || e.message));
+addEventListener('unhandledrejection', e => fail('非同步', e.reason));
+const video = $('video'), canvas = $('overlay'), ctx = canvas.getContext('2d');
+let face, hand, running = false, lastT = -1;
+const tips = {};           // 每隻手食指尖最近 2 秒的位置
+const hist = [];           // 最近 10 秒的判斷
+let rows = null, mark = '', session = '', shotTimer = 0, flushTimer = 0, wake = null;
+const thumb = document.createElement('canvas'); thumb.width = 200; thumb.height = 150;
+let latest = null;   // 最新一筆判斷，跟縮圖一起送
+
+let files;
+async function load(forceCpu = false) {
+  files ||= await FilesetResolver.forVisionTasks(
+    'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  // 手機瀏覽器有時不支援 GPU，失敗就改用 CPU。
+  const make = async (Task, opts) => {
+    if (forceCpu) { delegate = 'CPU'; return await Task.createFromOptions(files, {...opts, baseOptions: {...opts.baseOptions, delegate: 'CPU'}}); }
+    try { const t = await Task.createFromOptions(files, {...opts, baseOptions: {...opts.baseOptions, delegate: 'GPU'}}); delegate ||= 'GPU'; return t; }
+    catch (e) { delegate = 'CPU'; return await Task.createFromOptions(files, {...opts, baseOptions: {...opts.baseOptions, delegate: 'CPU'}}); }
+  };
+  face = await make(FaceLandmarker, {
+    baseOptions: {modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'},
+    runningMode: 'VIDEO', numFaces: 1,
+    outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true,
+  });
+  hand = await make(HandLandmarker, {
+    baseOptions: {modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'},
+    runningMode: 'VIDEO', numHands: 2,
+  });
+  $('status').textContent = '模型載入完成。按「開啟鏡頭」。';
+}
+
+const deg = r => r * 180 / Math.PI;
+function angles(m) {
+  // 4x4 欄優先矩陣 → 旋轉角度
+  const d = m.data, r21 = d[6], r22 = d[10], r20 = d[2];
+  return {pitch: -deg(Math.atan2(r21, r22)), yaw: deg(Math.atan2(-r20, Math.hypot(r21, r22)))};
+}
+const bs = (cats, name) => cats.find(c => c.categoryName === name)?.score ?? 0;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const f = (v, n = 0) => v == null ? '-' : v.toFixed(n);
+
+function frame() {
+  if (!running) return;
+  const t = performance.now();
+  try {
+    if (video.currentTime !== lastT && video.readyState >= 2) {
+      lastT = video.currentTime;
+      analyse(face.detectForVideo(video, t), hand.detectForVideo(video, t), t);
+      frames++;
+      if (frames === 30) report('OK 30 frames analysed');
+    }
+  } catch (e) {
+    running = false;
+    if (delegate === 'GPU') {
+      // 手機的 GPU 加速有時建立成功、分析時才出錯：改用 CPU 重來一次。
+      report(`GPU detect failed, retry CPU: ${e?.message || e}`);
+      $('status').textContent = '改用 CPU 重新載入模型…';
+      load(true).then(() => { running = true; $('status').textContent = '已改用 CPU。'; requestAnimationFrame(frame); })
+        .catch(err => fail('改用 CPU', err));
+    } else {
+      fail('分析畫面', e);
+    }
+    return;
+  }
+  requestAnimationFrame(frame);
+}
+
+function analyse(fr, hr, t) {
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const draw = new DrawingUtils(ctx);
+  const s = {t: Date.now(), face: 0};
+
+  if (fr.faceLandmarks.length) {
+    s.face = 1;
+    draw.drawConnectors(fr.faceLandmarks[0], FaceLandmarker.FACE_LANDMARKS_TESSELATION, {color: '#ffffff30', lineWidth: 1});
+    Object.assign(s, angles(fr.facialTransformationMatrixes[0]));
+    const c = fr.faceBlendshapes[0].categories;
+    s.blinkL = bs(c, 'eyeBlinkLeft'); s.blinkR = bs(c, 'eyeBlinkRight');
+    s.downL = bs(c, 'eyeLookDownLeft'); s.downR = bs(c, 'eyeLookDownRight');
+    const ys = fr.faceLandmarks[0].map(p => p.y);
+    s.faceBottom = Math.max(...ys);
+  }
+
+  s.hands = hr.landmarks.length;
+  // 每隻手分開記筆尖軌跡（左右手各一條），不然兩隻手輪流被選到，會算出假的大動作。
+  let best = null;
+  hr.landmarks.forEach((lm, i) => {
+    draw.drawConnectors(lm, HandLandmarker.HAND_CONNECTIONS, {color: '#4fc3f7', lineWidth: 3});
+    draw.drawLandmarks(lm, {color: '#fff', radius: 2});
+    // 握筆：拇指尖(4)和食指尖(8)的距離，相對手掌大小(0→9)
+    const size = dist(lm[0], lm[9]) || 1;
+    const grip = dist(lm[4], lm[8]) / size;
+    const side = hr.handednesses?.[i]?.[0]?.categoryName || `h${i}`;
+    (tips[side] ||= []).push({t, x: lm[8].x, y: lm[8].y});
+    if (!best || grip < best.grip) best = {grip, side, wrist: lm[0]};
+  });
+  for (const k of Object.keys(tips)) {
+    while (tips[k].length && t - tips[k][0].t > 2000) tips[k].shift();
+  }
+  if (best) {
+    s.grip = best.grip;
+    s.below = s.faceBottom != null ? (best.wrist.y > s.faceBottom ? 1 : 0) : 1;
+    const path = tips[best.side];
+    if (path.length > 5) {
+      let len = 0;
+      for (let i = 1; i < path.length; i++) len += dist(path[i], path[i - 1]);
+      s.motion = len;                                  // 2 秒內筆尖走的總距離（畫面寬＝1）
+      s.wander = dist(path[0], path[path.length - 1]); // 起點到終點：寫字是小範圍來回，揮手是大範圍
+    }
+  }
+
+  // 簡單判斷：手在臉下方、握筆、筆尖有小範圍持續動作 → 在寫
+  const gripOk = s.grip != null && s.grip < 0.7;
+  const moving = s.motion != null && s.motion > 0.02 && s.motion < 0.8 && s.wander < 0.25;
+  const headDown = s.face ? (s.pitch < -5 || (s.downL + s.downR) / 2 > 0.4) : null;
+  let verdict, why;
+  if (s.hands && gripOk && moving && s.below) { verdict = '✍️ 在寫字'; why = '看到握筆的手在小範圍移動'; }
+  else if (s.hands && gripOk && s.below) { verdict = '🤔 拿著筆，沒在動'; why = '可能在想或在看題目'; }
+  else if (s.face && headDown) { verdict = '📖 低頭看作業'; why = '頭朝下或眼睛往下看，沒看到筆在動'; }
+  else if (s.face) { verdict = '👀 沒在看作業'; why = '頭沒低下，也沒看到寫字的手'; }
+  else { verdict = '❓ 看不到'; why = '沒有臉，也沒有寫字的手'; }
+  s.verdict = verdict;
+
+  $('verdict').innerHTML = `${verdict}<small>${why}</small>`;
+  $('face').textContent = s.face ? '有' : '沒有';
+  $('yaw').textContent = f(s.yaw); $('pitch').textContent = f(s.pitch);
+  $('blink').textContent = s.face ? `${f(s.blinkL, 2)} / ${f(s.blinkR, 2)}` : '-';
+  $('lookdown').textContent = s.face ? `${f(s.downL, 2)} / ${f(s.downR, 2)}` : '-';
+  $('hands').textContent = s.hands;
+  $('grip').textContent = s.grip == null ? '-' : `${f(s.grip, 2)} ${gripOk ? '✓' : ''}`;
+  $('motion').textContent = s.motion == null ? '-' : `${f(s.motion, 3)} ${moving ? '✓' : ''}`;
+  $('below').textContent = s.below == null ? '-' : (s.below ? '是' : '否');
+
+  hist.push({t, writing: verdict.includes('寫字'), down: !!headDown, hand: s.hands > 0, eyes: s.face && Math.max(s.blinkL, s.blinkR) > 0.5});
+  while (hist.length && t - hist[0].t > 10000) hist.shift();
+  const pct = k => Math.round(100 * hist.filter(h => h[k]).length / hist.length);
+  $('ratios').innerHTML = [['寫字中', 'writing'], ['低頭', 'down'], ['看到手', 'hand'], ['眼睛像閉著', 'eyes']]
+    .map(([l, k]) => `<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><span style="width:6em">${l}</span><div class="bar" style="flex:1"><i style="width:${pct(k)}%"></i></div><span style="width:3em;text-align:right">${pct(k)}%</span></div>`).join('');
+
+  latest = s;
+  if (rows && (!rows.last || s.t - rows.last >= 100)) {
+    rows.last = s.t;
+    rows.push([s.t, s.face, f(s.yaw, 1), f(s.pitch, 1), f(s.blinkL, 2), f(s.blinkR, 2), f(s.downL, 2), f(s.downR, 2),
+      s.hands, f(s.grip, 2), f(s.motion, 3), f(s.wander, 3), s.below ?? '', verdict.replace(/,/g, ' '), mark].join(','));
+    mark = '';
+  }
+}
+
+$('start').onclick = async () => {
+  try {
+    video.srcObject = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user', width: 640, height: 480}, audio: false});
+    await video.play();
+    const fit = () => { document.querySelector('.stage').style.aspectRatio = `${video.videoWidth}/${video.videoHeight}`; };
+    fit(); video.addEventListener('resize', fit);
+    running = true; requestAnimationFrame(frame);
+    report(`camera started ${video.videoWidth}x${video.videoHeight}`);
+    setTimeout(() => { if (!frames) fail('鏡頭', '開了 5 秒還沒分析到任何畫面'); }, 5000);
+    $('start').disabled = true; $('rec').disabled = false;
+    $('status').textContent = '鏡頭開啟。影像只在這台電腦的瀏覽器裡分析，不上傳、不存檔。';
+  } catch (e) { fail('開鏡頭', e); }
+};
+const HEADER = 'ms,face,yaw,pitch,blink_l,blink_r,lookdown_l,lookdown_r,hands,grip,motion,wander,hand_below_face,verdict,label';
+let sent = 0, pending = [];
+// 把還沒送的行傳回電腦；失敗就留著下次再送。
+async function flush() {
+  if (!rows || rows.length <= 1) return;
+  const chunk = rows.splice(1);
+  pending.push(...chunk);
+  const body = pending.join('\n');
+  try {
+    const r = await fetch(`upload?s=${session}`, {method: 'POST', body: HEADER + '\n' + body});
+    if (!r.ok) throw new Error(r.status);
+    sent += pending.length; pending = [];
+  } catch (e) { report(`flush failed ${e.message}`); }
+}
+async function shoot() {
+  if (!rows || !$('shots').checked || !latest || video.readyState < 2) return;
+  thumb.getContext('2d').drawImage(video, 0, 0, thumb.width, thumb.height);
+  const blob = await new Promise(r => thumb.toBlob(r, 'image/jpeg', 0.7));
+  const v = encodeURIComponent((latest.verdict || '').replace(/[^\p{L}\p{N} ]/gu, '').trim());
+  fetch(`frame?s=${session}&ms=${latest.t}&v=${v}`, {method: 'POST', body: blob}).catch(() => {});
+}
+$('rec').onclick = async () => {
+  if (!rows) {
+    session = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
+    rows = [HEADER]; sent = 0; pending = [];
+    flushTimer = setInterval(flush, 30000);
+    shotTimer = setInterval(shoot, 5000);
+    try { wake = await navigator.wakeLock?.request('screen'); } catch (e) {}
+    $('rec').textContent = '停止記錄並傳回'; $('shots').disabled = true;
+    $('status').textContent = '記錄中。手機會保持亮著；結束時按「停止記錄並傳回」。';
+    report(`record start shots=${$('shots').checked}`);
+  } else {
+    clearInterval(flushTimer); clearInterval(shotTimer);
+    await flush();
+    const total = sent;
+    rows = null; wake?.release?.(); wake = null;
+    $('rec').textContent = '開始記錄'; $('shots').disabled = false;
+    $('status').textContent = pending.length
+      ? `傳回電腦時有 ${pending.length} 行失敗，請保持這一頁開著再按一次開始／停止。`
+      : `已把 ${total} 行紀錄傳回電腦。`;
+    report(`record stop sent=${total} pending=${pending.length}`);
+  }
+};
+setInterval(() => { if (rows) $('rec').textContent = `停止記錄並傳回（${sent + pending.length + rows.length - 1} 行）`; }, 1000);
+
+load().then(() => report('models loaded')).catch(e => fail('載入模型', e));
+</script>
+</body>
+</html>
