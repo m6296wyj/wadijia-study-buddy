@@ -712,6 +712,67 @@ void main() {
       });
     });
 
+    test('一開始就沒在寫、看著鏡頭眼睛飄來飄去：不會顯示寫作業中，久了會提醒', () {
+      fakeAsync((async) {
+        final w = build(async);
+        // 平板放得比臉低：頭擺正、只用眼睛往下看鏡頭，頭相對鏡頭是抬高的。
+        // 眼睛左右飄，沒往下看紙。
+        for (var i = 0; i < 12; i++) {
+          feed(
+            async,
+            w,
+            FaceSample(
+              facePresent: true,
+              yaw: i.isEven ? 8 : -6,
+              pitch: 20,
+              leftEyeOpen: 0.9,
+              rightEyeOpen: 0.9,
+              lookDown: 0.08,
+            ),
+            const Duration(seconds: 2),
+          );
+          expect(w.status.label, isNot('寫作業中'));
+        }
+        expect(alerts, contains(StudyAlert.lookingAround));
+      });
+    });
+
+    test('頭不動、只有眼睛從紙上飄開發呆：不是寫作業中', () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, mpWrite, const Duration(seconds: 40));
+        // 頭的角度跟寫字時一樣，只有眼睛沒在看紙。
+        const drift = FaceSample(
+          facePresent: true,
+          yaw: 2,
+          pitch: -18,
+          leftEyeOpen: 0.9,
+          rightEyeOpen: 0.9,
+          lookDown: 0.1,
+        );
+        feed(async, w, drift, const Duration(seconds: 25));
+        expect(w.status.label, isNot('寫作業中'));
+        expect(alerts, contains(StudyAlert.lookingAround));
+      });
+    });
+
+    test('只用眼睛往下看紙寫字（頭沒低）一直是寫作業中', () {
+      fakeAsync((async) {
+        final w = build(async);
+        const eyesOnly = FaceSample(
+          facePresent: true,
+          yaw: 3,
+          pitch: -6,
+          leftEyeOpen: 0.5,
+          rightEyeOpen: 0.5,
+          lookDown: 0.55,
+        );
+        feed(async, w, eyesOnly, const Duration(seconds: 90));
+        expect(w.status.label, '寫作業中');
+        expect(alerts, isEmpty);
+      });
+    });
+
     test('抬頭提醒後還沒回來，不再顯示「想一想」', () {
       fakeAsync((async) {
         final w = build(async);

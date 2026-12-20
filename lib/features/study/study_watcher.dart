@@ -87,10 +87,13 @@ class StudyWatcher {
     this.headUpLimit = const Duration(seconds: 20),
     this.awayConfirm = const Duration(seconds: 20),
     this.atScreenLimit = const Duration(seconds: 12),
-    this.screenPitch = 12,
+    this.screenPitch = 15,
     this.screenYaw = 20,
-    this.screenLookDownBelow = 0.25,
-    this.screenAboveWriting = 5,
+    this.screenLookDownBelow = 0.1,
+    this.screenEyeOpen = 0.8,
+    this.writingLookDown = 0.25,
+    this.writingLookDownLow = 0.1,
+    this.writingEyeOpen = 0.6,
     this.sleepyLimit = const Duration(seconds: 10),
     this.headDownLimit = const Duration(minutes: 3),
     this.headDownLimitTracked = const Duration(seconds: 15),
@@ -137,11 +140,18 @@ class StudyWatcher {
   final double screenPitch;
   final double screenYaw;
 
-  /// 「看著平板」時眼睛往下看要低於這個值（寫字時約 0.4～0.6）。
+  /// 「看著平板」時眼睛往下看要低於這個值（盯著鏡頭時約 0～0.02）。
   final double screenLookDownBelow;
 
-  /// 「看著平板」時頭要比寫字姿勢抬高超過這個角度。
-  final double screenAboveWriting;
+  /// 頭低著也算「看著平板」時，眼睛要睜得這麼大（看鏡頭時約 1.0）。
+  final double screenEyeOpen;
+
+  /// 眼睛往下看超過這個值，算在看紙（MediaPipe；實測寫字時 0.3～0.5）。
+  final double writingLookDown;
+
+  /// 眼皮垂下（睜眼 ≤ [writingEyeOpen]）時，往下看超過這個值也算在看紙。
+  final double writingLookDownLow;
+  final double writingEyeOpen;
 
   /// 累積多久眼睛閉著才提醒。
   final Duration sleepyLimit;
@@ -223,6 +233,10 @@ class StudyWatcher {
   double? _smoothYaw;
   double? _smoothPitch;
 
+  /// 最近 1.5 秒「眼睛往下看」的中位數（MediaPipe 才有）。
+  final List<(DateTime, double)> _recentDown = [];
+  double? _smoothDown;
+
   FaceSample? _lastFace;
   DateTime? _startedAt;
   bool _everSeen = false;
@@ -298,6 +312,8 @@ class StudyWatcher {
     _startedAt = null;
     _everSeen = false;
     _recent.clear();
+    _recentDown.clear();
+    _smoothDown = null;
     _history.clear();
     _lostAt = null;
   }
@@ -387,7 +403,9 @@ class StudyWatcher {
 
   void _afterAlert(DateTime now) {
     const ok = {_State.focused, _State.headDown};
-    if (_timeIn(ok, backAfter, now) >= backAfter * 0.8) {
+    // 只看提醒之後的時間：提醒前專心的時間不能算成「回來了」。
+    if (now.difference(_lastAlert!) >= backAfter &&
+        _timeIn(ok, backAfter, now) >= backAfter * 0.8) {
       _alerted = false;
       _repeats = 0;
       _history.clear();
@@ -454,13 +472,47 @@ class StudyWatcher {
     if (s.eyesClosed && !_lookingDown(s.pitch) && !_eyesDown(s)) {
       return _State.sleepy;
     }
+    if (s.lookDown != null) return _classifyByEyes(s);
     if (_turnedAway()) return _State.lookingAround;
-    if (_atScreen(s)) return _State.atScreen;
     if (_headUp()) return _State.headUp;
     return _State.focused;
   }
 
+  /// MediaPipe：以眼睛為主判斷。
+  ///
+  /// 實測（手機平放桌上、離孩子很近）：看紙和看鏡頭時頭的角度一樣（都約
+  /// -40 度），分不出來；眼睛分得很清楚——寫字時眼睛往下看 0.3～0.5、
+  /// 眼皮垂下（睜眼 0.3～0.5），盯著鏡頭時往下看 0～0.02、眼睛睜大（1.0）。
+  /// 見 docs/design/study_situations.md。
+  _State _classifyByEyes(FaceSample s) {
+    // 眼睛在看紙：寫字、看課本，就算頭偏向一邊（看旁邊的課本）也算。
+    if (_writingLike(s)) return _State.focused;
+    if (_atScreen(s)) return _State.atScreen;
+    if (_turnedAway()) return _State.lookingAround;
+    // 眼睛沒在看紙：抬頭想、發呆、眼睛飄來飄去。先當成「想一想」，太久會提醒。
+    return _State.headUp;
+  }
+
+  /// 眼睛在看紙（MediaPipe）：眼睛往下看，或眼皮垂下而且有一點往下看。
+  /// 只看這一刻的樣子，不靠學到的姿勢：孩子一開始沒在寫，也不會被當成寫字姿勢。
+  bool _writingLike([FaceSample? s]) {
+    final down = _smoothDown;
+    if (down == null) return true;
+    if (down >= writingLookDown) return true;
+    final open = s?.eyeOpen ?? _lastFace?.eyeOpen;
+    return open != null && open <= writingEyeOpen && down >= writingLookDownLow;
+  }
+
   void _smooth(FaceSample s, DateTime now) {
+    final down = s.lookDown;
+    if (down != null) {
+      _recentDown.add((now, down));
+      final from = now.subtract(const Duration(milliseconds: 1500));
+      while (_recentDown.first.$1.isBefore(from)) {
+        _recentDown.removeAt(0);
+      }
+      _smoothDown = _median([for (final (_, d) in _recentDown) d]);
+    }
     final yaw = s.yaw;
     final pitch = s.pitch;
     if (yaw == null || pitch == null) return;
@@ -513,13 +565,17 @@ class StudyWatcher {
   /// 而且頭比寫字時抬高。寫紙本作業時一直看平板就是沒在寫。
   /// 偶爾瞄一下倒數很正常，所以要累積 [atScreenLimit] 才提醒。
   bool _atScreen(FaceSample s) {
-    final down = s.lookDown;
+    final down = _smoothDown;
     final yaw = _smoothYaw, pitch = _smoothPitch;
-    if (down == null || yaw == null || pitch == null) return false;
+    if (s.lookDown == null || down == null || yaw == null || pitch == null) {
+      return false;
+    }
     if (down >= screenLookDownBelow) return false;
-    if (pitch.abs() > screenPitch || yaw.abs() > screenYaw) return false;
-    final base = _basePitch;
-    return base == null || pitch - base > screenAboveWriting;
+    // 角度是相對「臉到鏡頭的連線」，0 度就是正對鏡頭，不用學到的姿勢。
+    if (yaw.abs() > screenYaw || pitch > screenPitch) return false;
+    // 頭正對鏡頭；或頭低著、眼睛往上睜大看鏡頭（手機平放、離得很近時）。
+    final open = s.eyeOpen;
+    return pitch >= -screenPitch || (open != null && open >= screenEyeOpen);
   }
 
   bool _turnedAway() {
@@ -538,7 +594,13 @@ class StudyWatcher {
   void _learnDirection(FaceSample s, _State state, DateTime now) {
     final yaw = s.yaw;
     final pitch = s.pitch;
-    if (s.facePresent && !s.eyesClosed && yaw != null && pitch != null) {
+    // MediaPipe：沒在看紙的樣子不拿來學，也不當成「平板被移動」。
+    final notWriting = s.lookDown != null && !_writingLike();
+    if (s.facePresent &&
+        !s.eyesClosed &&
+        yaw != null &&
+        pitch != null &&
+        !notWriting) {
       if (state == _State.lookingAround ||
           state == _State.headUp ||
           state == _State.atScreen) {

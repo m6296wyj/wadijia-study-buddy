@@ -32,6 +32,15 @@ class FaceSample {
   /// 用來判斷離太遠、太近、偏到邊邊；也寫進測試紀錄。
   final ({double x, double y, double w, double h})? box;
 
+  /// 兩眼睜開程度的平均（0～1）；沒有數字時是 null。
+  double? get eyeOpen {
+    final l = leftEyeOpen, r = rightEyeOpen;
+    if (l == null && r == null) return null;
+    if (l == null) return r;
+    if (r == null) return l;
+    return (l + r) / 2;
+  }
+
   bool get eyesClosed =>
       facePresent &&
       leftEyeOpen != null &&
