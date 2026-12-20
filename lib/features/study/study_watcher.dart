@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../focus/camera/face_reading.dart';
+import 'drift_score.dart';
 
 /// 讀書小幫手要說的話。
 enum StudyAlert {
@@ -21,6 +22,10 @@ enum StudyAlert {
 
   /// 一開始就偵測不到臉（平板擺放角度、光線）。不是孩子分心，請調整平板。
   cantSee,
+
+  /// 看起來在看作業，但計分池累積到門檻（可能發呆、卡住）。輕輕問一句，
+  /// 不當成分心、不算提醒次數。
+  drifting,
 }
 
 /// 每張畫面判斷出的狀態。
@@ -116,8 +121,18 @@ class StudyWatcher {
     this.sleepyRatio = 0.3,
     this.directionWindow = const Duration(minutes: 3),
     this.minDirectionData = const Duration(seconds: 20),
+    this.driftCooldown = const Duration(minutes: 3),
+    DriftScore? drift,
     DateTime Function()? now,
-  }) : _now = now ?? DateTime.now;
+  }) : drift = drift ?? DriftScore(),
+       _now = now ?? DateTime.now;
+
+  /// 「看起來在寫、但說不準」的計分池。
+  final DriftScore drift;
+
+  /// 計分池問過一次後，多久內不再問。
+  final Duration driftCooldown;
+  DateTime? _lastDrift;
 
   final void Function(StudyAlert alert) onAlert;
 
@@ -338,6 +353,17 @@ class StudyWatcher {
     return d >= awayConfirm ? d : Duration.zero;
   }
 
+  /// 計分池的狀態，給診斷資訊看，例如「發呆分數 42/60（頭和眼睛都不動）」。
+  String get driftText {
+    final names = [
+      for (final r in DriftScore.rules)
+        if (drift.active.contains(r.id))
+          '${r.label}${r.perSecond > 0 ? '+' : ''}${r.perSecond.toStringAsFixed(r.perSecond % 1 == 0 ? 0 : 1)}',
+    ];
+    return '發呆分數 ${drift.score.round()}/${drift.threshold.round()}'
+        '${names.isEmpty ? '' : '（${names.join('、')}）'}';
+  }
+
   /// 推算出的寫作業時頭的左右角度；資料還不夠時是 null。
   double? get baseYaw => _baseYaw;
 
@@ -358,6 +384,7 @@ class StudyWatcher {
     _smoothDown = null;
     _history.clear();
     _lostAt = null;
+    drift.reset();
   }
 
   void addSample(FaceSample sample) {
@@ -373,6 +400,17 @@ class StudyWatcher {
     final state = _classify(sample, now);
     _current = state;
     _learnDirection(sample, state, now);
+    // 計分池只在「看起來在看作業」時計分：明確的分心由下面的規則判斷。
+    drift.add(
+      sample,
+      now,
+      step,
+      ambiguous:
+          state == _State.focused &&
+          _useEyes(sample) &&
+          _eyesVerified &&
+          _writingLike(sample),
+    );
     if (state == _State.focused || state == _State.headDown) _focused += step;
 
     _history.add((now, state));
@@ -403,6 +441,14 @@ class StudyWatcher {
   void _checkAlert(DateTime now) {
     final quiet = _quietUntil;
     if (quiet != null && now.isBefore(quiet)) return;
+    final lastDrift = _lastDrift;
+    if (drift.full &&
+        (lastDrift == null || now.difference(lastDrift) >= driftCooldown)) {
+      _lastDrift = now;
+      drift.reset();
+      onAlert(StudyAlert.drifting);
+      return;
+    }
     // 先看最短的門檻，讓最明確的原因先被說出來。
     for (final (kind, state, limit) in [
       (StudyAlert.sleepy, _State.sleepy, sleepyLimit),
@@ -451,6 +497,7 @@ class StudyWatcher {
       _alerted = false;
       _repeats = 0;
       _history.clear();
+      drift.reset();
       _quietUntil = now.add(quietAfterBack);
       onAlert(StudyAlert.welcomeBack);
       return;
@@ -464,6 +511,7 @@ class StudyWatcher {
 
   void _alert(StudyAlert kind, DateTime now) {
     _alerted = true;
+    drift.reset();
     _lastAlert = now;
     onAlert(kind);
   }

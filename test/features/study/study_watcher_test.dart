@@ -46,13 +46,38 @@ void main() {
     );
   }
 
-  void feed(FakeAsync async, StudyWatcher w, FaceSample s, Duration total) {
+  // 真的畫面頭會一直小幅晃動（實測寫字時約 ±2 度）。MediaPipe 的樣本加上
+  // 0、+2、-2 輪流的晃動：1.5 秒中位數不變，但不會被計分池當成「完全不動」。
+  var tick = 0;
+  FaceSample jitter(FaceSample s) {
+    if (!s.facePresent || s.lookDown == null || s.yaw == null) return s;
+    final d = const [0.0, 2.0, -2.0][tick++ % 3];
+    return FaceSample(
+      facePresent: true,
+      yaw: s.yaw! + d,
+      pitch: s.pitch == null ? null : s.pitch! - d,
+      leftEyeOpen: s.leftEyeOpen,
+      rightEyeOpen: s.rightEyeOpen,
+      lookDown: s.lookDown,
+      lookSide: s.lookSide,
+      jawOpen: s.jawOpen,
+      box: s.box,
+    );
+  }
+
+  void feed(
+    FakeAsync async,
+    StudyWatcher w,
+    FaceSample s,
+    Duration total, {
+    bool steady = false,
+  }) {
     const frame = Duration(milliseconds: 333);
     for (var t = Duration.zero; t < total; t += frame) {
-      w.addSample(s);
+      w.addSample(steady ? s : jitter(s));
       async.elapse(frame);
     }
-    w.addSample(s);
+    w.addSample(steady ? s : jitter(s));
   }
 
   test('head down writing is not a distraction', () {
@@ -910,6 +935,135 @@ void main() {
       final calls = alerts.where((a) => a == StudyAlert.leftSeat).length;
       expect(calls, lessThanOrEqualTo(2));
       expect(alerts.first, StudyAlert.leftSeat);
+    });
+  });
+
+  group('計分池（看起來在寫、但可能在發呆）', () {
+    const paper = FaceSample(
+      facePresent: true,
+      yaw: 0,
+      pitch: -40,
+      leftEyeOpen: 0.4,
+      rightEyeOpen: 0.4,
+      lookDown: 0.4,
+      lookSide: 0,
+      jawOpen: 0.05,
+      box: (x: 0.3, y: 0.4, w: 0.3, h: 0.25),
+    );
+
+    StudyWatcher started(FakeAsync async) {
+      final w = build(async);
+      feed(async, w, paper, const Duration(seconds: 30)); // 學姿勢、確認眼睛
+      return w;
+    }
+
+    test('正常寫字（頭會小動）10 分鐘：不問', () {
+      fakeAsync((async) {
+        final w = started(async);
+        feed(async, w, paper, const Duration(minutes: 10));
+        expect(alerts, isEmpty);
+        expect(w.drift.score, 0);
+      });
+    });
+
+    test('盯著橡皮擦不動超過 1 分鐘：問「想到了嗎」，狀態仍是寫作業中', () {
+      fakeAsync((async) {
+        final w = started(async);
+        feed(async, w, paper, const Duration(seconds: 50), steady: true);
+        expect(alerts, isEmpty);
+        expect(w.drift.active, contains('still'));
+        feed(async, w, paper, const Duration(seconds: 25), steady: true);
+        expect(alerts, [StudyAlert.drifting]);
+        expect(w.status.label, '寫作業中');
+        expect(w.drift.score, lessThan(15)); // 問完重新累積
+      });
+    });
+
+    test('問過之後不算分心：回來寫也不會說「繼續加油」', () {
+      fakeAsync((async) {
+        final w = started(async);
+        feed(async, w, paper, const Duration(seconds: 75), steady: true);
+        expect(alerts, [StudyAlert.drifting]);
+        feed(async, w, paper, const Duration(seconds: 30));
+        expect(alerts, [StudyAlert.drifting]);
+      });
+    });
+
+    test('不動 40 秒後又開始寫：分數降回 0，不問', () {
+      fakeAsync((async) {
+        final w = started(async);
+        feed(async, w, paper, const Duration(seconds: 40), steady: true);
+        expect(w.drift.score, greaterThan(20));
+        feed(async, w, paper, const Duration(seconds: 20));
+        expect(w.drift.score, 0);
+        feed(async, w, paper, const Duration(seconds: 30), steady: true);
+        expect(alerts, isEmpty);
+      });
+    });
+
+    test('讀書：頭不動但眼睛一行一行掃，不問', () {
+      fakeAsync((async) {
+        final w = started(async);
+        const frame = Duration(milliseconds: 333);
+        for (var i = 0; i < 3 * 60 * 3; i++) {
+          // 每 1 秒左右掃一次：-0.15 → 0 → 0.15。
+          final side = const [-0.15, 0.0, 0.15][i % 3];
+          w.addSample(
+            FaceSample(
+              facePresent: true,
+              yaw: 0,
+              pitch: -40,
+              leftEyeOpen: 0.4,
+              rightEyeOpen: 0.4,
+              lookDown: 0.4,
+              lookSide: side,
+              jawOpen: 0.05,
+            ),
+          );
+          async.elapse(frame);
+        }
+        expect(alerts, isEmpty);
+        expect(w.drift.score, 0);
+      });
+    });
+
+    test('不動又一直張嘴（打哈欠）：累積比較快', () {
+      fakeAsync((async) {
+        final w = started(async);
+        const yawn = FaceSample(
+          facePresent: true,
+          yaw: 0,
+          pitch: -40,
+          leftEyeOpen: 0.4,
+          rightEyeOpen: 0.4,
+          lookDown: 0.4,
+          lookSide: 0,
+          jawOpen: 0.6,
+        );
+        feed(async, w, yawn, const Duration(seconds: 45), steady: true);
+        expect(alerts, [StudyAlert.drifting]);
+      });
+    });
+
+    test('問過一次，3 分鐘內不再問；之後還在發呆才再問', () {
+      fakeAsync((async) {
+        final w = started(async);
+        feed(async, w, paper, const Duration(seconds: 75), steady: true);
+        expect(alerts, [StudyAlert.drifting]);
+        feed(async, w, paper, const Duration(seconds: 150), steady: true);
+        expect(alerts, [StudyAlert.drifting]);
+        feed(async, w, paper, const Duration(seconds: 40), steady: true);
+        expect(alerts, [StudyAlert.drifting, StudyAlert.drifting]);
+      });
+    });
+
+    test('沒有眼睛數字（ML Kit）：計分池不運作', () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, writing, const Duration(minutes: 5), steady: true);
+        expect(alerts, isEmpty);
+        expect(w.drift.score, 0);
+      });
     });
   });
 }

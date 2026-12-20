@@ -40,7 +40,7 @@ class TestLog {
     csv.writeln('# 開始 ${now.toIso8601String()} 設定 $plannedMinutes 分鐘 $device');
     csv.writeln(
       'sec,clock,face,yaw,pitch,eye_l,eye_r,look_down,box_x,box_y,box_w,box_h,'
-      'status,base_yaw,base_pitch,event',
+      'status,base_yaw,base_pitch,look_side,jaw,drift,drift_rules,event',
     );
     return TestLog._(dir, csv, now);
   }
@@ -62,6 +62,8 @@ class TestLog {
     required String status,
     double? baseYaw,
     double? basePitch,
+    double? drift,
+    Set<String> driftRules = const {},
   }) {
     if (_closed) return;
     final now = DateTime.now();
@@ -83,6 +85,10 @@ class TestLog {
         status,
         _n(baseYaw),
         _n(basePitch),
+        _n(s.lookSide, 2),
+        _n(s.jawOpen, 2),
+        _n(drift),
+        driftRules.join('+'),
         '',
       ].join(','),
     );
@@ -98,7 +104,8 @@ class TestLog {
       await File('${dir.path}/$file').writeAsBytes(jpeg);
       note = '$name:$file';
     }
-    _csv.writeln('${_sec(now)},${_clock(now)},,,,,,,,,,,,,,$note');
+    // 跟畫面那一行一樣多欄，事件寫在最後一欄。
+    _csv.writeln('${_sec(now)},${_clock(now)},${',' * 17}$note');
   }
 
   Future<void> close() async {

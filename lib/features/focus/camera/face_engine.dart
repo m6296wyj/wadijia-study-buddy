@@ -268,6 +268,8 @@ FaceSample sampleFromMediaPipe({
     rightEyeOpen: open(159, 145, 468, 'eyeBlinkRight'),
     leftEyeOpen: open(386, 374, 473, 'eyeBlinkLeft'),
     lookDown: downL == null || downR == null ? null : (downL + downR) / 2,
+    lookSide: _lookSide(blendshapes),
+    jawOpen: blendshapes['jawOpen'],
     box: landmarks.isEmpty
         ? null
         : (
@@ -277,6 +279,15 @@ FaceSample sampleFromMediaPipe({
             h: (maxY - minY).clamp(0.0, 1.0),
           ),
   );
+}
+
+/// 眼睛左右看的程度：兩眼都往畫面同一邊看。
+/// 左眼往外看＝右眼往內看＝同一個方向，所以兩眼的「外減內」一正一負。
+double? _lookSide(Map<String, double> b) {
+  final outL = b['eyeLookOutLeft'], inL = b['eyeLookInLeft'];
+  final outR = b['eyeLookOutRight'], inR = b['eyeLookInRight'];
+  if (outL == null || inL == null || outR == null || inR == null) return null;
+  return ((outL - inL) - (outR - inR)) / 2;
 }
 
 /// 臉歪超過這個角度就當成畫面方向錯了（臉躺著，約 90 度）。

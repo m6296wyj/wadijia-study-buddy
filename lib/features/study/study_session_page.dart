@@ -100,6 +100,8 @@ class _StudySessionPageState extends State<StudySessionPage> {
       status: status.label,
       baseYaw: _watcher.baseYaw,
       basePitch: _watcher.basePitch,
+      drift: _watcher.drift.score,
+      driftRules: _watcher.drift.active,
     );
     if (status != _status && mounted) setState(() => _status = status);
   }
@@ -185,6 +187,7 @@ class _StudySessionPageState extends State<StudySessionPage> {
       StudyAlert.stillAway => 'still_away',
       StudyAlert.welcomeBack => 'welcome_back',
       StudyAlert.cantSee => 'cant_see',
+      StudyAlert.drifting => 'drifting',
     };
     switch (alert) {
       case StudyAlert.welcomeBack:
@@ -196,7 +199,8 @@ class _StudySessionPageState extends State<StudySessionPage> {
         _log.leftSeat++;
       case StudyAlert.sleepy:
         _log.sleepy++;
-      case StudyAlert.stillAway || StudyAlert.cantSee:
+      // 「想到了嗎」只是輕輕問，不算進家長看的提醒次數。
+      case StudyAlert.stillAway || StudyAlert.cantSee || StudyAlert.drifting:
         break;
     }
     // 提醒只用語音：孩子的眼睛在作業上，畫面不閃、不跳字。
@@ -270,7 +274,8 @@ class _StudySessionPageState extends State<StudySessionPage> {
                               return '寫字姿勢 左右 ${n(_watcher.baseYaw)} '
                                   '上下 ${n(_watcher.basePitch)}\n'
                                   '判斷：${_status.label}'
-                                  '（看${_watcher.eyeMode}）';
+                                  '（看${_watcher.eyeMode}）\n'
+                                  '${_watcher.driftText}';
                             },
                             onStatus: (ok) {
                               if (mounted) setState(() => _cameraOk = ok);

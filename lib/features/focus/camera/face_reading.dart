@@ -7,6 +7,8 @@ class FaceSample {
     this.leftEyeOpen,
     this.rightEyeOpen,
     this.lookDown,
+    this.lookSide,
+    this.jawOpen,
     this.box,
   });
 
@@ -27,6 +29,13 @@ class FaceSample {
   /// 眼睛往下看的程度 0～1（只有 MediaPipe 有；ML Kit 是 null）。
   /// 低頭寫字時眼皮會垂下，眼睛「睜開程度」變小，靠這個分辨是往下看還是閉眼。
   final double? lookDown;
+
+  /// 眼睛往左右看的程度，-1～1（只有 MediaPipe 有）。正負只代表方向，
+  /// 用來看「眼睛有沒有在動」（讀書時一行一行掃）和「頭不動、眼睛偷瞄旁邊」。
+  final double? lookSide;
+
+  /// 嘴巴張開的程度 0～1（只有 MediaPipe 有）：打哈欠、講話。
+  final double? jawOpen;
 
   /// 臉在畫面裡的位置和大小，以畫面寬高為 1 的比例（左、上、寬、高）。
   /// 用來判斷離太遠、太近、偏到邊邊；也寫進測試紀錄。
