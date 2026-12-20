@@ -638,6 +638,112 @@ void main() {
     });
   });
 
+  group('會遇到的狀況（實測後補）', () {
+    // 實測：手機平放、離得近，寫字時頭約 -40 度、眼睛往下 0.3～0.5、眼皮垂下。
+    const write = FaceSample(
+      facePresent: true,
+      yaw: 0,
+      pitch: -40,
+      leftEyeOpen: 0.4,
+      rightEyeOpen: 0.4,
+      lookDown: 0.4,
+      box: (x: 0.3, y: 0.62, w: 0.3, h: 0.25),
+    );
+
+    test('低頭寫字、臉從畫面下緣滑出去 30 秒：還是寫作業中，計時不暫停', () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, write, const Duration(seconds: 40));
+        feed(async, w, gone, const Duration(seconds: 30));
+        expect(w.status.label, '寫作業中');
+        expect(w.awayFor, Duration.zero);
+        expect(alerts, isEmpty);
+      });
+    });
+
+    test('臉從畫面下緣出去超過 1 分多鐘：算離開', () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, write, const Duration(seconds: 40));
+        feed(async, w, gone, const Duration(seconds: 90));
+        expect(alerts, contains(StudyAlert.leftSeat));
+        expect(w.awayFor, greaterThan(Duration.zero));
+      });
+    });
+
+    test('眼睛數字讀不到的孩子（一直是 0）：寫字不會被一直提醒', () {
+      fakeAsync((async) {
+        final w = build(async);
+        const noEyes = FaceSample(
+          facePresent: true,
+          yaw: 0,
+          pitch: -40,
+          leftEyeOpen: 0.4,
+          rightEyeOpen: 0.4,
+          lookDown: 0,
+        );
+        feed(async, w, noEyes, const Duration(minutes: 5));
+        expect(alerts, isEmpty);
+        expect(w.status.label, '寫作業中');
+        expect(w.eyeMode, contains('頭的角度'));
+      });
+    });
+
+    test('寫字時眼皮垂得很低（0.18）不算想睡', () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, write, const Duration(seconds: 30));
+        const lowLids = FaceSample(
+          facePresent: true,
+          yaw: 0,
+          pitch: -10,
+          leftEyeOpen: 0.18,
+          rightEyeOpen: 0.18,
+          lookDown: 0.2,
+        );
+        feed(async, w, lowLids, const Duration(seconds: 60));
+        expect(alerts, isNot(contains(StudyAlert.sleepy)));
+      });
+    });
+
+    test('寫字中瞄幾次鏡頭（每次 2 秒）不提醒', () {
+      fakeAsync((async) {
+        final w = build(async);
+        const peek = FaceSample(
+          facePresent: true,
+          yaw: 0,
+          pitch: -40,
+          leftEyeOpen: 1,
+          rightEyeOpen: 1,
+          lookDown: 0.01,
+        );
+        for (var i = 0; i < 10; i++) {
+          feed(async, w, write, const Duration(seconds: 20));
+          feed(async, w, peek, const Duration(seconds: 2));
+        }
+        expect(alerts, isEmpty);
+      });
+    });
+
+    test('頭低著、眼睛往上盯著鏡頭（頭的角度跟寫字一樣）：在看平板，會提醒', () {
+      fakeAsync((async) {
+        final w = build(async);
+        feed(async, w, write, const Duration(seconds: 40));
+        const stare = FaceSample(
+          facePresent: true,
+          yaw: -4,
+          pitch: -40,
+          leftEyeOpen: 1,
+          rightEyeOpen: 1,
+          lookDown: 0.01,
+        );
+        feed(async, w, stare, const Duration(seconds: 20));
+        expect(w.status.label, '在看平板');
+        expect(alerts, contains(StudyAlert.lookingAround));
+      });
+    });
+  });
+
   group('離開座位時計時暫停', () {
     test('看不到人 20 秒以上才算離開；回來就恢復', () {
       fakeAsync((async) {

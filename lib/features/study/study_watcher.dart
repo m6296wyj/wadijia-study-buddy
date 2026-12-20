@@ -87,7 +87,7 @@ class StudyWatcher {
     this.headUpLimit = const Duration(seconds: 20),
     this.awayConfirm = const Duration(seconds: 20),
     this.atScreenLimit = const Duration(seconds: 12),
-    this.screenPitch = 15,
+    this.screenPitch = 22,
     this.screenYaw = 20,
     this.screenLookDownBelow = 0.1,
     this.screenEyeOpen = 0.8,
@@ -96,7 +96,11 @@ class StudyWatcher {
     this.writingEyeOpen = 0.6,
     this.sleepyLimit = const Duration(seconds: 10),
     this.headDownLimit = const Duration(minutes: 3),
-    this.headDownLimitTracked = const Duration(seconds: 15),
+    this.headDownLimitTracked = const Duration(seconds: 45),
+    this.headDownLimitShort = const Duration(seconds: 20),
+    this.bottomEdge = 0.85,
+    this.eyesVerifyAfter = const Duration(seconds: 5),
+    this.eyesGiveUpAfter = const Duration(minutes: 3),
     this.maxYaw = 15,
     this.maxPitchUp = 10,
     this.lookingDownPitch = -15,
@@ -146,6 +150,15 @@ class StudyWatcher {
   /// 頭低著也算「看著平板」時，眼睛要睜得這麼大（看鏡頭時約 1.0）。
   final double screenEyeOpen;
 
+  /// 臉框下緣超過畫面這個比例時消失，算從下面滑出去（低頭寫字）。
+  final double bottomEdge;
+
+  /// 累計看到這麼久「眼睛明顯往下看」，才確定這個孩子的眼睛數字讀得到。
+  final Duration eyesVerifyAfter;
+
+  /// 看到臉這麼久還沒確定，就當成眼睛數字讀不到，改看頭的角度。
+  final Duration eyesGiveUpAfter;
+
   /// 眼睛往下看超過這個值，算在看紙（MediaPipe；實測寫字時 0.3～0.5）。
   final double writingLookDown;
 
@@ -159,8 +172,11 @@ class StudyWatcher {
   /// 低頭後偵測不到臉，多久內仍當作在寫作業。
   final Duration headDownLimit;
 
-  /// 同上，但偵測器是 MediaPipe（頭很低也追得到臉）時用。
+  /// 同上，偵測器是 MediaPipe、臉從畫面下緣滑出去時用。
   final Duration headDownLimitTracked;
+
+  /// 同上，偵測器是 MediaPipe、臉不是從下緣出去時用。
+  final Duration headDownLimitShort;
 
   /// 頭左右偏離寫作業的方向幾度算「轉向旁邊」（用最近 1.5 秒的中位數）。
   /// 實測：坐好時約 ±5 度內跳動；轉頭時在 22～52 度之間跳動，
@@ -233,6 +249,31 @@ class StudyWatcher {
   double? _smoothYaw;
   double? _smoothPitch;
 
+  /// 看得到臉的累計時間，和其中「眼睛明顯往下看」的時間（MediaPipe）。
+  /// 有些孩子的眼睛數字讀不到（眼鏡反光、太暗、太遠），一直是 0：
+  /// 這時不能靠眼睛判斷，退回看頭的角度。
+  Duration _faceTime = Duration.zero;
+  Duration _eyesDownTime = Duration.zero;
+  DateTime? _lastFaceAt;
+
+  /// 眼睛數字確定可用：看過孩子明顯往下看紙。
+  bool get _eyesVerified => _eyesDownTime >= eyesVerifyAfter;
+
+  /// 看臉的時間夠久了，卻一直沒看過眼睛往下看：眼睛數字讀不到。
+  bool get _eyesUnreadable => !_eyesVerified && _faceTime >= eyesGiveUpAfter;
+
+  /// 用眼睛判斷（MediaPipe 而且眼睛數字讀得到）。
+  bool _useEyes(FaceSample s) => s.lookDown != null && !_eyesUnreadable;
+
+  /// 眼睛數字目前的狀態，給診斷資訊看。
+  String get eyeMode => _lastFace?.lookDown == null
+      ? '頭的角度'
+      : _eyesVerified
+      ? '眼睛'
+      : _eyesUnreadable
+      ? '眼睛讀不到→頭的角度'
+      : '眼睛（確認中）';
+
   /// 最近 1.5 秒「眼睛往下看」的中位數（MediaPipe 才有）。
   final List<(DateTime, double)> _recentDown = [];
   double? _smoothDown;
@@ -243,6 +284,7 @@ class StudyWatcher {
   bool _cantSeeSaid = false;
   DateTime? _lostAt;
   _State? _lostAs;
+  bool _lostAtBottom = false;
 
   DateTime? _lastAlert;
   DateTime? _lastSample;
@@ -447,17 +489,23 @@ class StudyWatcher {
   _State _classify(FaceSample s, DateTime now) {
     _startedAt ??= now;
     if (!s.facePresent) {
+      _lastFaceAt = null;
       if (!_everSeen) return _State.unknown;
       // 臉不見時，看不見之前頭是什麼方向。
       if (_lostAt == null) {
         _lostAt = now;
         _lostAs = _reasonForLoss();
+        final box = _lastFace?.box;
+        _lostAtBottom = box != null && box.y + box.h >= bottomEdge;
       }
-      // MediaPipe 頭很低也追得到臉，臉不見多半是人真的不在（或鏡頭被移開），
-      // 所以只給很短的寬限。
-      final limit = _lastFace?.lookDown != null
+      // MediaPipe 頭很低也大多追得到臉；實測低頭寫字時臉滑出畫面下緣，
+      // 一次 5～20 秒，所以給 [headDownLimitTracked]。
+      // 臉不是從下緣出去的（例如鏡頭被轉走），寬限短一點。
+      final limit = _lastFace?.lookDown == null
+          ? headDownLimit
+          : _lostAtBottom
           ? headDownLimitTracked
-          : headDownLimit;
+          : headDownLimitShort;
       if (_lostAs == _State.headDown && now.difference(_lostAt!) > limit) {
         return _State.leftSeat;
       }
@@ -467,12 +515,23 @@ class StudyWatcher {
     _lastFace = s;
     _everSeen = true;
     _smooth(s, now);
+    final lastAt = _lastFaceAt;
+    if (lastAt != null) {
+      var step = now.difference(lastAt);
+      if (step > const Duration(seconds: 1)) step = const Duration(seconds: 1);
+      _faceTime += step;
+      if ((_smoothDown ?? 0) >= writingLookDown) _eyesDownTime += step;
+    }
+    _lastFaceAt = now;
 
     // 低頭看作業時眼皮會垂下，看起來像閉眼，不算想睡。
-    if (s.eyesClosed && !_lookingDown(s.pitch) && !_eyesDown(s)) {
+    if (s.eyesClosed &&
+        !_lookingDown(s.pitch) &&
+        !_eyesDown(s) &&
+        !(_useEyes(s) && _writingLike(s))) {
       return _State.sleepy;
     }
-    if (s.lookDown != null) return _classifyByEyes(s);
+    if (_useEyes(s)) return _classifyByEyes(s);
     if (_turnedAway()) return _State.lookingAround;
     if (_headUp()) return _State.headUp;
     return _State.focused;
@@ -490,6 +549,8 @@ class StudyWatcher {
     if (_atScreen(s)) return _State.atScreen;
     if (_turnedAway()) return _State.lookingAround;
     // 眼睛沒在看紙：抬頭想、發呆、眼睛飄來飄去。先當成「想一想」，太久會提醒。
+    // 還沒確定這個孩子的眼睛數字讀得到之前，先看頭的角度，避免一開始就誤判。
+    if (!_eyesVerified) return _headUp() ? _State.headUp : _State.focused;
     return _State.headUp;
   }
 
@@ -536,9 +597,16 @@ class StudyWatcher {
     }
     // 低頭寫字偵測不到臉。
     if (last.lookDown != null) {
-      // MediaPipe：只有頭真的低到門檻以下才算低頭寫字，不看學到的角度。
+      // MediaPipe：消失前在看紙、頭低著，或臉是從畫面下緣滑出去的，
+      // 都是低頭寫字。其他（從上面或旁邊出去、坐正時不見）是離開。
       final pitch = last.pitch;
-      if (pitch != null && pitch < lookingDownPitch) return _State.headDown;
+      final box = last.box;
+      final atBottom = box != null && box.y + box.h >= bottomEdge;
+      if (atBottom ||
+          (pitch != null && pitch < lookingDownPitch) ||
+          (_useEyes(last) && _writingLike(last))) {
+        return _State.headDown;
+      }
       return _State.leftSeat;
     }
     if (_lookingDown(last.pitch)) return _State.headDown;
@@ -573,9 +641,10 @@ class StudyWatcher {
     if (down >= screenLookDownBelow) return false;
     // 角度是相對「臉到鏡頭的連線」，0 度就是正對鏡頭，不用學到的姿勢。
     if (yaw.abs() > screenYaw || pitch > screenPitch) return false;
-    // 頭正對鏡頭；或頭低著、眼睛往上睜大看鏡頭（手機平放、離得很近時）。
+    // 看鏡頭時眼睛是睜大的（實測 0.96～1.0）；寫字時眼皮垂下（0.3～0.5）。
+    // 頭正對鏡頭，或頭低著、眼睛往上看鏡頭（手機平放、離得很近時）都算。
     final open = s.eyeOpen;
-    return pitch >= -screenPitch || (open != null && open >= screenEyeOpen);
+    return open != null && open >= screenEyeOpen;
   }
 
   bool _turnedAway() {
@@ -595,7 +664,7 @@ class StudyWatcher {
     final yaw = s.yaw;
     final pitch = s.pitch;
     // MediaPipe：沒在看紙的樣子不拿來學，也不當成「平板被移動」。
-    final notWriting = s.lookDown != null && !_writingLike();
+    final notWriting = _useEyes(s) && _eyesVerified && !_writingLike(s);
     if (s.facePresent &&
         !s.eyesClosed &&
         yaw != null &&

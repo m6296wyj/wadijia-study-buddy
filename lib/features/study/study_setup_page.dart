@@ -25,6 +25,12 @@ class _StudySetupPageState extends State<StudySetupPage> {
   final List<double> _yaws = [];
   bool _tooSide = false;
 
+  /// 最近幾秒臉框的下緣（0～1）。實測手機平放、離得近時，臉在畫面下半部，
+  /// 低頭寫字就從下緣滑出去，一次看不到 5～20 秒。
+  final List<double> _bottoms = [];
+  bool _tooLow = false;
+  static const _lowLimit = 0.8;
+
   /// 超過這個角度，側臉的偵測數值會被壓縮，抬頭、轉頭都比較難判斷。
   static const _sideLimit = 35.0;
 
@@ -63,10 +69,19 @@ class _StudySetupPageState extends State<StudySetupPage> {
     final sorted = [..._yaws]..sort();
     final tooSide =
         sorted.isNotEmpty && sorted[sorted.length ~/ 2].abs() > _sideLimit;
-    if ((seen != _seen || tooSide != _tooSide) && mounted) {
+    final box = sample.box;
+    if (sample.facePresent && box != null) {
+      _bottoms.add(box.y + box.h);
+      if (_bottoms.length > 9) _bottoms.removeAt(0);
+    }
+    final b = [..._bottoms]..sort();
+    final tooLow = seen && b.isNotEmpty && b[b.length ~/ 2] > _lowLimit;
+    if ((seen != _seen || tooSide != _tooSide || tooLow != _tooLow) &&
+        mounted) {
       setState(() {
         _seen = seen;
         _tooSide = tooSide;
+        _tooLow = tooLow;
       });
     }
   }
@@ -128,6 +143,8 @@ class _StudySetupPageState extends State<StudySetupPage> {
               Text(
                 !_seen
                     ? '❌ 還看不到你，調整一下平板的位置'
+                    : _tooLow
+                    ? '⚠️ 臉太靠近畫面下面，低頭時會看不到。\n把平板往後移一點，或墊高一點'
                     : _tooSide
                     ? '⚠️ 平板有點太側邊了，往你前面移一點會更準'
                     : '✅ 位置很好！',
@@ -135,7 +152,7 @@ class _StudySetupPageState extends State<StudySetupPage> {
                 style: text.titleLarge?.copyWith(
                   color: !_seen
                       ? Colors.red
-                      : _tooSide
+                      : _tooLow || _tooSide
                       ? Colors.orange.shade800
                       : Colors.green,
                 ),

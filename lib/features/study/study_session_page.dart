@@ -269,7 +269,8 @@ class _StudySessionPageState extends State<StudySessionPage> {
                                   v == null ? '-' : '${v.round()}°';
                               return '寫字姿勢 左右 ${n(_watcher.baseYaw)} '
                                   '上下 ${n(_watcher.basePitch)}\n'
-                                  '判斷：${_status.label}';
+                                  '判斷：${_status.label}'
+                                  '（看${_watcher.eyeMode}）';
                             },
                             onStatus: (ok) {
                               if (mounted) setState(() => _cameraOk = ok);
